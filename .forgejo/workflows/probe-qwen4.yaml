@@ -213,8 +213,8 @@ jobs:
           git commit -m "ci: qwen4-35b-lora probe report" || true
           server="${GITHUB_SERVER_URL#http://}"
           server="${server#https://}"
-          # scan-secrets: allow  the credential is the runner's own job token variable, never a literal
-          push_url="http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          # The credential is the runner's own job token variable, never a literal.
+          push_url="http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"  # scan-secrets: allow  job token variable, not a secret
           git push --force "$push_url" HEAD:ci/probe-report ||
             log "warning could not publish the report branch"
           BASH
