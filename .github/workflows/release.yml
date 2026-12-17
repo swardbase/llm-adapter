@@ -1,0 +1,239 @@
+# Tag-triggered release of an adapter package.
+#
+# Assembles whatever the tag contains into one release: adapter weights from
+# qwen4-35b-lora/out/<id>/ when present, plus adapter_config.json, dataset
+# manifests, eval reports and SHA256SUMS. Weights are optional on purpose: if
+# no *.safetensors files are found the release still publishes the config and
+# reports, and the release body states clearly that weights are NOT included.
+# Nothing fails silently.
+name: Release adapter
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      ADAPTER_ID: qwen4-35b-lora
+      STAGE_DIR: dist
+    steps:
+      - name: "Checkout: tag contents"
+        uses: actions/checkout@v4
+
+      - name: "Assemble: collect weights, configs, dataset manifests and eval reports"
+        run: |
+          set -euo pipefail
+          stage="$STAGE_DIR/$ADAPTER_ID"
+          mkdir -p "$stage/dataset-manifests" "$stage/eval"
+          out_base="$ADAPTER_ID/out"
+          out_dir="$out_base/$ADAPTER_ID"
+          # Also accept a single run directory under out/: fall back to the
+          # most recently modified one.
+          if [ ! -d "$out_dir" ] && [ -d "$out_base" ]; then
+            out_dir="$(find "$out_base" -mindepth 1 -maxdepth 1 -type d \
+              -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+          fi
+          weights_found=false
+          weight_count=0
+          if [ -n "${out_dir:-}" ] && [ -d "$out_dir" ]; then
+            while IFS= read -r -d '' file; do
+              cp "$file" "$stage/"
+              weights_found=true
+              weight_count=$((weight_count + 1))
+            done < <(find "$out_dir" -maxdepth 1 -type f -name '*.safetensors' -print0)
+            for name in adapter_config.json manifest.json; do
+              if [ -f "$out_dir/$name" ]; then
+                cp "$out_dir/$name" "$stage/"
+              fi
+            done
+          fi
+          echo "OUT_DIR=${out_dir:-}" >> "$GITHUB_ENV"
+          echo "WEIGHTS_FOUND=$weights_found" >> "$GITHUB_ENV"
+          echo "adapter weights collected: $weight_count (from ${out_dir:-$out_base})"
+          manifest_count=0
+          while IFS= read -r -d '' file; do
+            rel="${file#"$ADAPTER_ID"/}"
+            mkdir -p "$stage/dataset-manifests/$(dirname "$rel")"
+            cp "$file" "$stage/dataset-manifests/$rel"
+            manifest_count=$((manifest_count + 1))
+          done < <(find "$ADAPTER_ID/train/data" -type f -name 'dataset_manifest.json' -print0)
+          echo "dataset manifests collected: $manifest_count"
+          eval_count=0
+          for file in "$ADAPTER_ID/glab-eval/results/aggregate.json" \
+            "$ADAPTER_ID/glab-eval/results/aggregate-ru.json"; do
+            if [ -f "$file" ]; then
+              cp "$file" "$stage/eval/"
+              eval_count=$((eval_count + 1))
+            fi
+          done
+          if [ -d "$ADAPTER_ID/model-eval/results" ]; then
+            while IFS= read -r -d '' file; do
+              rel="${file#"$ADAPTER_ID"/model-eval/results/}"
+              mkdir -p "$stage/eval/model-eval/$(dirname "$rel")"
+              cp "$file" "$stage/eval/model-eval/$rel"
+              eval_count=$((eval_count + 1))
+            done < <(find "$ADAPTER_ID/model-eval/results" -type f \
+              \( -name '*.json' -o -name '*.md' \) -print0)
+          fi
+          echo "eval reports collected: $eval_count"
+          # Write the checksum list outside the scanned tree, then move it in,
+          # so the file being written can never appear in the file list.
+          sums_tmp="$(mktemp)"
+          trap 'rm -f "$sums_tmp"' EXIT
+          (
+            cd "$stage"
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum
+          ) > "$sums_tmp"
+          mv "$sums_tmp" "$stage/SHA256SUMS"
+          echo "staged payload:"
+          find "$stage" -type f | sort
+          {
+            echo "### Assembled payload"
+            echo
+            echo "- Adapter weights (\`*.safetensors\`): \`$weight_count\`"
+            echo "- Weights present: \`$weights_found\`"
+            echo "- Dataset manifests: \`$manifest_count\`"
+            echo "- Eval reports: \`$eval_count\`"
+            echo "- Source directory: \`${out_dir:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Body: generate release notes from the run manifest"
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$STAGE_DIR/$ADAPTER_ID" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          stage = Path(os.environ["STAGE_DIR"])
+          tag = os.environ["GITHUB_REF_NAME"]
+          adapter_id = os.environ["ADAPTER_ID"]
+          weights_found = os.environ["WEIGHTS_FOUND"] == "true"
+          out_dir = os.environ.get("OUT_DIR", "")
+
+          lines = [f"# {adapter_id} {tag}", ""]
+          manifest_path = stage / "manifest.json"
+          manifest = None
+          if manifest_path.is_file():
+              try:
+                  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              except json.JSONDecodeError:
+                  manifest = None
+
+          if weights_found:
+              weights = sorted(p.name for p in stage.glob("*.safetensors"))
+              lines.append(
+                  "Adapter weights: **included** ("
+                  + ", ".join(f"`{name}`" for name in weights)
+                  + ")."
+              )
+          else:
+              lines.append(
+                  "Adapter weights: **NOT INCLUDED**. No `*.safetensors` files were "
+                  f"found under `{adapter_id}/out/`"
+                  + (f" (`{out_dir}`)" if out_dir else "")
+                  + ". This release contains only the adapter configuration, "
+                  "dataset manifests and evaluation reports. Trigger a training run "
+                  "(gpu.yml, stage=train), publish its output under "
+                  f"`{adapter_id}/out/`, and re-tag to get a full release."
+              )
+          lines.append("")
+
+          if manifest:
+              lines.append("## Run manifest")
+              lines.append("")
+              lines.append("| field | value |")
+              lines.append("| --- | --- |")
+              shown = {
+                  "run_name": "run",
+                  "created_at": "created",
+                  "model_name": "base model",
+                  "model": "base model",
+                  "max_seq_length": "max sequence length",
+                  "lora_r": "LoRA rank",
+                  "max_steps": "train steps",
+                  "learning_rate": "learning rate",
+                  "seed": "seed",
+              }
+              for key, label in shown.items():
+                  if key in manifest:
+                      value = manifest[key]
+                      if isinstance(value, (dict, list)):
+                          value = json.dumps(value, ensure_ascii=False)
+                      lines.append(f"| {label} | `{value}` |")
+              lines.append("")
+          else:
+              lines.append(
+                  "## Run manifest"
+                  "\n\nNo `manifest.json` was found next to the adapter output; "
+                  "no training run manifest is associated with this tag."
+              )
+              lines.append("")
+
+          aggregates = sorted((stage / "eval").rglob("aggregate.json"))
+          if aggregates:
+              lines.append("## Evaluation")
+              lines.append("")
+              lines.append("| report | metrics |")
+              lines.append("| --- | --- |")
+              for path in aggregates:
+                  rel = path.relative_to(stage).as_posix()
+                  try:
+                      data = json.loads(path.read_text(encoding="utf-8"))
+                  except json.JSONDecodeError:
+                      lines.append(f"| `{rel}` | unreadable JSON |")
+                      continue
+                  metrics = "; ".join(
+                      f"{key}={data[key]}"
+                      for key in ("mean_score", "score", "tasks", "reps")
+                      if isinstance(data.get(key), (int, float, str))
+                  )
+                  lines.append(f"| `{rel}` | {metrics or 'see file'} |")
+              lines.append("")
+          else:
+              lines.append(
+                  "## Evaluation"
+                  "\n\nNo `aggregate.json` eval reports were found in the "
+                  "repository at this tag."
+              )
+              lines.append("")
+
+          lines.append(
+              "All files are covered by `SHA256SUMS` (relative to the release "
+              "archive). See the workflow definitions in `.github/workflows/` "
+              "and the runner guide in `docs/ci-runner.md`."
+          )
+          Path("release-body.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(Path("release-body.md").read_text(encoding="utf-8"))
+          PY
+
+      - name: "Release: publish the GitHub Release with gh"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          stage="$STAGE_DIR/$ADAPTER_ID"
+          archive="${ADAPTER_ID}-${GITHUB_REF_NAME}.tar.gz"
+          tar -czf "$archive" -C "$STAGE_DIR" "$ADAPTER_ID"
+          sha256sum "$archive" > "$archive.sha256"
+          command -v gh >/dev/null || {
+            echo "::error::gh CLI is not available on the runner image"
+            exit 1
+          }
+          files=("$archive" "$archive.sha256" "$stage/SHA256SUMS")
+          for name in manifest.json eval/aggregate.json; do
+            if [ -f "$stage/$name" ]; then
+              files+=("$stage/$name")
+            fi
+          done
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$ADAPTER_ID $GITHUB_REF_NAME" \
+            --notes-file release-body.md \
+            -- "${files[@]}"
+          echo "published release for $GITHUB_REF_NAME"

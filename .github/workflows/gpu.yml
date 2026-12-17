@@ -1,0 +1,487 @@
+# GPU pipeline for the home RTX 5090D v2 self-hosted runner.
+#
+# Stages (workflow_dispatch):
+#   probe - measure GPU memory headroom for a training configuration
+#   train - train the QLoRA adapter (manifest + adapter weights + hashes)
+#   eval  - serve the adapter and run the frozen glab-eval harness (shell mode)
+#   full  - probe -> train -> eval in one dispatch
+#
+# GPU exclusivity: one flock on $GPU_LOCK is taken for the whole job. A second
+# concurrent GPU dispatch fails fast with a loud error; it must never wait for
+# the lock (see docs/ci-runner.md).
+#
+# Host expectations: the official actions runner is installed directly on the
+# GPU host (labels below), with podman + nvidia-container-toolkit, uv and
+# util-linux flock available, and the /srv/containers/runner tree prepared.
+# Secrets (HF_TOKEN) live only in repository secrets and are passed into the
+# GPU containers as environment variables.
+name: GPU pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Pipeline stage to run"
+        required: true
+        default: "probe"
+        type: choice
+        options:
+          - probe
+          - train
+          - eval
+          - full
+      max_seq_length:
+        description: "Training max sequence length"
+        required: false
+        default: "8192"
+        type: string
+      adapter_id:
+        description: "Adapter directory at the repository root"
+        required: false
+        default: "qwen4-35b-lora"
+        type: string
+      reps:
+        description: "Evaluation repetitions (r1..rN)"
+        required: false
+        default: "3"
+        type: choice
+        options:
+          - "1"
+          - "3"
+      eval_endpoint:
+        description: "OpenAI-compatible base URL serving the base model + adapter module (eval/full)"
+        required: false
+        default: ""
+        type: string
+      eval_model_id:
+        description: "Served model id, including the LoRA module name"
+        required: false
+        default: "qwen4-35b-lora"
+        type: string
+      eval_langs:
+        description: "Space-separated languages to evaluate"
+        required: false
+        default: "en ru"
+        type: string
+
+jobs:
+  gpu:
+    runs-on: [self-hosted, linux, gpu, rtx5090]
+    # Upper bound for the full chain; per-stage limits below keep a single
+    # stage from consuming the whole budget.
+    timeout-minutes: 540
+    env:
+      # Host-side artifact root: run directories and container caches live here.
+      ART_ROOT: /srv/containers/runner/training
+      # Cache directory for the pinned model assets fetched by
+      # scripts/fetch_assets.sh from assets.lock.json (sha256-verified).
+      # Documented in docs/ci-runner.md; keep it on a large filesystem.
+      GPU_CACHE_DIR: /srv/containers/runner/assets
+      # The one exclusive GPU lock, shared by every GPU job on this host.
+      GPU_LOCK: /srv/containers/runner/gpu.lock
+      # PyTorch runtime image for the probe/train stages; the stage scripts
+      # pin their own Python dependencies. Must be pre-pulled (podman uses
+      # --pull=never). See docs/ci-runner.md.
+      TRAIN_IMAGE: docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
+    steps:
+      - name: "Checkout: repository sources"
+        uses: actions/checkout@v4
+
+      - name: "Preflight: validate dispatch inputs and reject path traversal"
+        env:
+          STAGE: ${{ inputs.stage }}
+          ADAPTER_ID: ${{ inputs.adapter_id }}
+          MAX_SEQ_LENGTH: ${{ inputs.max_seq_length }}
+          REPS: ${{ inputs.reps }}
+        run: |
+          set -euo pipefail
+          echo "stage=$STAGE adapter_id=$ADAPTER_ID max_seq_length=$MAX_SEQ_LENGTH reps=$REPS"
+          case "$STAGE" in
+            probe | train | eval | full) ;;
+            *)
+              echo "::error::unknown stage '$STAGE'"
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "$ADAPTER_ID" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::adapter_id must match [A-Za-z0-9._-]+, got '$ADAPTER_ID'"
+            exit 1
+          fi
+          if [ ! -d "$ADAPTER_ID" ]; then
+            echo "::error::adapter directory '$ADAPTER_ID' is missing in the checkout"
+            exit 1
+          fi
+          case "$MAX_SEQ_LENGTH" in
+            '' | *[!0-9]*)
+              echo "::error::max_seq_length must be a positive integer, got '$MAX_SEQ_LENGTH'"
+              exit 1
+              ;;
+          esac
+          case "$REPS" in
+            1 | 3) ;;
+            *)
+              echo "::error::reps must be 1 or 3, got '$REPS'"
+              exit 1
+              ;;
+          esac
+
+      - name: "Preflight: refuse to run without a visible GPU"
+        run: |
+          set -euo pipefail
+          if ! command -v nvidia-smi >/dev/null 2>&1; then
+            echo "::error::nvidia-smi not found on this runner; GPU jobs must run on the labelled GPU host (see docs/ci-runner.md)"
+            exit 1
+          fi
+          nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader
+          for tool in podman flock uv; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "::error::required host tool '$tool' is missing (see docs/ci-runner.md)"
+              exit 1
+            fi
+          done
+          df -h /srv/containers || true
+
+      - name: "Lock: acquire exclusive GPU lock (fail fast if busy)"
+        run: |
+          set -euo pipefail
+          pidfile="$RUNNER_TEMP/gpu-lock.pid"
+          holder="$RUNNER_TEMP/gpu-lock-holder.sh"
+          # Each step runs in its own shell, so the lock cannot live in a step
+          # file descriptor. A detached holder process keeps the flock held
+          # across steps until the release step (if: always()) terminates it;
+          # MAX_HOLD is a safety net against a holder orphaned by a runner
+          # crash.
+          cat > "$holder" <<'HOLD'
+          #!/usr/bin/env bash
+          set -u
+          pidfile="$1"
+          max_hold="$2"
+          exec 9>>"$GPU_LOCK"
+          flock -n 9 || exit 1
+          printf '%s\n' "$$" > "$pidfile"
+          trap 'rm -f "$pidfile"; exit 0' TERM INT
+          deadline=$((SECONDS + max_hold))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 5 &
+            wait "$!" || exit 0
+          done
+          rm -f "$pidfile"
+          HOLD
+          setsid bash "$holder" "$pidfile" 46800 >/dev/null 2>&1 &
+          waited=0
+          while [ "$waited" -lt 10 ]; do
+            if [ -f "$pidfile" ]; then
+              break
+            fi
+            sleep 1
+            waited=$((waited + 1))
+          done
+          if [ ! -f "$pidfile" ]; then
+            echo "::error::gpu.lock is held by another GPU job ($GPU_LOCK). Concurrent GPU dispatches fail fast by design; re-dispatch later."
+            pgrep -af gpu-lock-holder || true
+            nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader || true
+            exit 1
+          fi
+          echo "gpu lock acquired (holder pid $(cat "$pidfile"))"
+
+      - name: "Assets: fetch pinned model assets with sha256 verification"
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/fetch_assets.sh ] || [ ! -f assets.lock.json ]; then
+            echo "::error::scripts/fetch_assets.sh or assets.lock.json is missing at the repository root"
+            exit 1
+          fi
+          mkdir -p "$GPU_CACHE_DIR"
+          # fetch_assets.sh reads assets.lock.json, downloads each pinned asset
+          # into $GPU_CACHE_DIR and verifies the sha256 recorded in the lock
+          # file; it exits non-zero on any mismatch.
+          bash scripts/fetch_assets.sh
+          du -sh "$GPU_CACHE_DIR"
+
+      - name: "Stage probe: measure GPU memory headroom for the training config"
+        if: inputs.stage == 'probe' || inputs.stage == 'full'
+        timeout-minutes: 30
+        env:
+          ADAPTER_ID: ${{ inputs.adapter_id }}
+          MAX_SEQ_LENGTH: ${{ inputs.max_seq_length }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ADAPTER_ID/train/run_probe.sh" ]; then
+            echo "::error::$ADAPTER_ID/train/run_probe.sh is missing in the checkout"
+            exit 1
+          fi
+          run_name="${ADAPTER_ID}-probe-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$ART_ROOT/triton" \
+            "$ART_ROOT/torchinductor" "$run_dir"
+          {
+            echo "PROBE_RUN_NAME=$run_name"
+            echo "PROBE_RUN_DIR=$run_dir"
+          } >> "$GITHUB_ENV"
+          samples="$run_dir/nvidia-smi-samples.csv"
+          touch "$samples"
+          # Sample nvidia-smi from this same shell session while the container
+          # runs, so every memory reading belongs to this job's workload.
+          (
+            while :; do
+              nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >> "$samples" || true
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          timeout 25m podman run --rm --pull=never \
+            --device nvidia.com/gpu=all \
+            -v "$GITHUB_WORKSPACE:/workspace/src:rw" \
+            -v "$ART_ROOT:/workspace/artifacts:rw" \
+            -v "$ART_ROOT/hf:/workspace/.cache/huggingface:rw" \
+            -v "$ART_ROOT/pip-cache:/workspace/.cache/pip:rw" \
+            -v "$ART_ROOT/triton:/workspace/.triton:rw" \
+            -v "$ART_ROOT/torchinductor:/workspace/.torchinductor:rw" \
+            -e HF_HOME=/workspace/.cache/huggingface \
+            -e PIP_CACHE_DIR=/workspace/.cache/pip \
+            -e TRITON_CACHE_DIR=/workspace/.triton/cache \
+            -e TORCHINDUCTOR_CACHE_DIR=/workspace/.torchinductor \
+            -e HF_TOKEN="${HF_TOKEN:-}" \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+            -e TOKENIZERS_PARALLELISM=false \
+            -e TRAIN_MAX_SEQ_LENGTH="$MAX_SEQ_LENGTH" \
+            -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
+            -w /workspace/src \
+            "$TRAIN_IMAGE" \
+            bash "$ADAPTER_ID/train/run_probe.sh" 2>&1 | tee "$run_dir/probe.log"
+          kill "$sampler_pid" 2>/dev/null || true
+          trap - EXIT
+          nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >> "$samples"
+          test -s "$samples" || {
+            echo "::error::no nvidia-smi samples were collected"
+            exit 1
+          }
+          # run_probe.sh must record its memory measurements in the run dir.
+          if [ -z "$(find "$run_dir" -maxdepth 1 -type f \
+              ! -name 'nvidia-smi-samples.csv' ! -name 'probe.log' -print -quit)" ]; then
+            echo "::error::run_probe.sh produced no memory measurement files in $run_dir"
+            exit 1
+          fi
+          echo "probe run directory: $run_dir"
+
+      - name: "Stage train: train the QLoRA adapter and record manifest + hashes"
+        if: inputs.stage == 'train' || inputs.stage == 'full'
+        timeout-minutes: 300
+        env:
+          ADAPTER_ID: ${{ inputs.adapter_id }}
+          MAX_SEQ_LENGTH: ${{ inputs.max_seq_length }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$ADAPTER_ID/train/run_train_qwen4.sh" ]; then
+            echo "::error::$ADAPTER_ID/train/run_train_qwen4.sh is missing in the checkout"
+            exit 1
+          fi
+          run_name="${ADAPTER_ID}-train-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$ART_ROOT/triton" \
+            "$ART_ROOT/torchinductor" "$run_dir"
+          {
+            echo "TRAIN_RUN_NAME=$run_name"
+            echo "TRAIN_RUN_DIR=$run_dir"
+          } >> "$GITHUB_ENV"
+          samples="$run_dir/nvidia-smi-samples.csv"
+          touch "$samples"
+          (
+            while :; do
+              nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >> "$samples" || true
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          timeout 285m podman run --rm --pull=never \
+            --device nvidia.com/gpu=all \
+            -v "$GITHUB_WORKSPACE:/workspace/src:rw" \
+            -v "$ART_ROOT:/workspace/artifacts:rw" \
+            -v "$ART_ROOT/hf:/workspace/.cache/huggingface:rw" \
+            -v "$ART_ROOT/pip-cache:/workspace/.cache/pip:rw" \
+            -v "$ART_ROOT/triton:/workspace/.triton:rw" \
+            -v "$ART_ROOT/torchinductor:/workspace/.torchinductor:rw" \
+            -e HF_HOME=/workspace/.cache/huggingface \
+            -e PIP_CACHE_DIR=/workspace/.cache/pip \
+            -e TRITON_CACHE_DIR=/workspace/.triton/cache \
+            -e TORCHINDUCTOR_CACHE_DIR=/workspace/.torchinductor \
+            -e HF_TOKEN="${HF_TOKEN:-}" \
+            -e HUGGING_FACE_HUB_TOKEN="${HF_TOKEN:-}" \
+            -e HF_XET_HIGH_PERFORMANCE=1 \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+            -e TOKENIZERS_PARALLELISM=false \
+            -e TRAIN_MAX_SEQ_LENGTH="$MAX_SEQ_LENGTH" \
+            -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
+            -w /workspace/src \
+            "$TRAIN_IMAGE" \
+            bash "$ADAPTER_ID/train/run_train_qwen4.sh" 2>&1 | tee "$run_dir/train.log"
+          kill "$sampler_pid" 2>/dev/null || true
+          trap - EXIT
+          nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >> "$samples"
+          # run_train_qwen4.sh writes the run manifest and the adapter here.
+          test -f "$run_dir/manifest.json" || {
+            echo "::error::training produced no manifest.json in $run_dir"
+            exit 1
+          }
+          cat "$run_dir/manifest.json"
+          test -f "$run_dir/adapter/adapter_model.safetensors" || {
+            echo "::error::training produced no adapter/adapter_model.safetensors in $run_dir"
+            exit 1
+          }
+          test -f "$run_dir/adapter/adapter_config.json" || {
+            echo "::error::training produced no adapter/adapter_config.json in $run_dir"
+            exit 1
+          }
+          if [ ! -f "$run_dir/SHA256SUMS" ]; then
+            (
+              cd "$run_dir/adapter"
+              find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum
+            ) > "$run_dir/SHA256SUMS"
+          fi
+          cat "$run_dir/SHA256SUMS"
+          echo "train run directory: $run_dir"
+
+      - name: "Stage eval: serve the adapter and run the frozen harness (shell mode)"
+        if: inputs.stage == 'eval' || inputs.stage == 'full'
+        timeout-minutes: 150
+        env:
+          ADAPTER_ID: ${{ inputs.adapter_id }}
+          EVAL_REPS: ${{ inputs.reps }}
+          EVAL_LANGS: ${{ inputs.eval_langs }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          runner_script="$ADAPTER_ID/lora-eval/run_lora_eval.sh"
+          if [ ! -f "$runner_script" ]; then
+            echo "::error::eval runner $runner_script is missing in the checkout"
+            exit 1
+          fi
+          # Resolve the adapter: the training run from this same job (full),
+          # otherwise the most recent training run on the host.
+          train_run="${TRAIN_RUN_DIR:-}"
+          if [ -z "$train_run" ]; then
+            train_run="$(find "$ART_ROOT/runs" -maxdepth 1 -type d \
+              -name "${ADAPTER_ID}-train-*" -printf '%T@ %p\n' 2>/dev/null |
+              sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+          fi
+          if [ -z "$train_run" ]; then
+            echo "::error::no training run found under $ART_ROOT/runs; run stage=train first"
+            exit 1
+          fi
+          adapter_dir="$train_run/adapter"
+          test -f "$adapter_dir/adapter_model.safetensors" || {
+            echo "::error::adapter not found or incomplete: $adapter_dir"
+            exit 1
+          }
+          run_name="${ADAPTER_ID}-eval-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$run_dir"
+          {
+            echo "EVAL_RUN_NAME=$run_name"
+            echo "EVAL_RUN_DIR=$run_dir"
+          } >> "$GITHUB_ENV"
+          echo "evaluating adapter from $train_run"
+          samples="$run_dir/nvidia-smi-samples.csv"
+          touch "$samples"
+          (
+            while :; do
+              nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >> "$samples" || true
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+          trap 'kill "$sampler_pid" 2>/dev/null || true' EXIT
+          # This repository deliberately does not ship a Qwen4 LoRA serving
+          # recipe: convert/ (GGUF export) is untested for Qwen4, and pretending
+          # otherwise would produce numbers whose build nobody can name. Point
+          # eval_endpoint at a server that already hosts the pinned base model
+          # with this adapter as a LoRA module.
+          eval_endpoint="${{ inputs.eval_endpoint }}"
+          eval_model="${{ inputs.eval_model_id }}"
+          if [ -z "$eval_endpoint" ]; then
+            echo "::error::inputs.eval_endpoint is required for stage=eval: serve $adapter_dir as a LoRA module next to the pinned base model and pass its base URL. See $ADAPTER_ID/convert/README.md and $ADAPTER_ID/lora-eval/README.md."
+            exit 1
+          fi
+          # Preflight: a dead endpoint or a wrong model id would otherwise burn the
+          # whole timeout on hundreds of failing requests.
+          curl -fsS --max-time 20 "${eval_endpoint%/}/models" \
+            ${EVAL_API_KEY:+-H "Authorization: Bearer $EVAL_API_KEY"} |
+            jq -e --arg model "$eval_model" 'any(.data[]?.id; . == $model)' >/dev/null || {
+              echo "::error::$eval_endpoint does not serve model id '$eval_model' (or the API key is wrong)"
+              exit 1
+            }
+          cp "$train_run/SHA256SUMS" "$run_dir/adapter-SHA256SUMS" 2>/dev/null || true
+          # The runner drives glab-eval (frozen harness) for EVAL_REPS repetitions
+          # per language and writes one aggregate-<lang>.json per language into
+          # ARTIFACTS_DIR. The gpu.lock is already held by this job.
+          ADAPTER_DIR="$adapter_dir" ARTIFACTS_DIR="$run_dir" EVAL_MODE="shell" \
+            EVAL_ENDPOINT="$eval_endpoint" EVAL_MODEL_ID="$eval_model" \
+            EVAL_LANGS="$EVAL_LANGS" \
+            timeout 135m bash "$runner_script" 2>&1 | tee "$run_dir/eval.log"
+          kill "$sampler_pid" 2>/dev/null || true
+          trap - EXIT
+          missing=0
+          for lang in $EVAL_LANGS; do
+            test -f "$run_dir/aggregate-$lang.json" || {
+              echo "::error::eval produced no aggregate-$lang.json in $run_dir"
+              missing=1
+            }
+          done
+          [ "$missing" = 0 ] || exit 1
+          find "$run_dir" -type f | sort
+          cat "$run_dir/aggregate.json"
+          echo "eval run directory: $run_dir"
+
+      - name: "Artifacts: upload the probe run directory (memory measurements)"
+        if: always() && env.PROBE_RUN_NAME != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROBE_RUN_NAME }}
+          path: ${{ env.PROBE_RUN_DIR }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: "Artifacts: upload the train run directory (manifest, adapter, hashes)"
+        if: always() && env.TRAIN_RUN_NAME != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TRAIN_RUN_NAME }}
+          path: ${{ env.TRAIN_RUN_DIR }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: "Artifacts: upload the eval run directory (reports, aggregate.json)"
+        if: always() && env.EVAL_RUN_NAME != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.EVAL_RUN_NAME }}
+          path: ${{ env.EVAL_RUN_DIR }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: "Lock: release the GPU lock"
+        if: always()
+        run: |
+          set -euo pipefail
+          pidfile="$RUNNER_TEMP/gpu-lock.pid"
+          if [ -f "$pidfile" ]; then
+            pid="$(cat "$pidfile")"
+            if kill -0 "$pid" 2>/dev/null; then
+              kill "$pid"
+              echo "gpu lock released (holder pid $pid)"
+            else
+              rm -f "$pidfile"
+              echo "gpu lock holder was already gone"
+            fi
+          else
+            echo "gpu lock was not acquired by this run; nothing to release"
+          fi

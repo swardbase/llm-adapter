@@ -1,0 +1,143 @@
+# CPU-only checks for every push and pull request.
+#
+# Everything here runs on GitHub-hosted ubuntu-latest and needs no GPU:
+# formatting, shell linting, dataset/harness validation and a repository-wide
+# secret scan. GPU work (training, memory probes, adapter evaluation) lives in
+# .github/workflows/gpu.yml on the self-hosted runner; see docs/ci-runner.md.
+name: PR checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout: repository sources"
+        uses: actions/checkout@v4
+
+      - name: "Toolchain: install uv with dependency caching"
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: "Markdown: fail if any file is not prettier-formatted"
+        id: markdown
+        run: npx --yes prettier@3 --check --prose-wrap preserve --embedded-language-formatting off "**/*.md"
+
+      - name: "Shell: lint every tracked *.sh with shellcheck"
+        id: shell
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+          shellcheck --version
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(git ls-files -z '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no shell scripts tracked in the repository"
+          else
+            printf 'checking: %s\n' "${files[@]}"
+            shellcheck "${files[@]}"
+          fi
+
+      - name: "Dataset: validate generated SFT datasets for both languages"
+        id: dataset
+        working-directory: qwen4-35b-lora
+        run: uv run --project train python train/validate_dataset.py --lang all
+
+      - name: "Harness: validate the frozen glab-eval task suite and snapshots"
+        id: tasks
+        working-directory: qwen4-35b-lora/glab-eval
+        run: uv run python validate_tasks.py
+
+      # Runs even when earlier checks failed: a secret finding must be reported
+      # on the same run, never hidden behind an unrelated formatting error.
+      - name: "Secrets: scan the whole repository for leaked credentials"
+        id: secrets
+        if: always()
+        # Exclusions, and why each one is safe:
+        #   .venv / __pycache__      - not in the commit
+        #   results/*/responses.jsonl - raw model output, gitignored, travels as an artifact
+        #   docs/help-repo-view.txt  - a frozen CLI snapshot whose example SSH remote reads as
+        #                              an e-mail address; the file is hashed by the harness, so
+        #                              it is excluded rather than edited.
+        run: >
+          python3 tools/scan_secrets.py --root .
+          --exclude '*/.venv/*'
+          --exclude '*/__pycache__/*'
+          --exclude '*/results/*/responses.jsonl'
+          --exclude '*/results/*/failures.jsonl'
+          --exclude '*/glab-eval/docs/help-repo-view.txt'
+
+      - name: "Summary: report the outcome of every check"
+        if: always()
+        env:
+          MD_OUTCOME: ${{ steps.markdown.outcome }}
+          SH_OUTCOME: ${{ steps.shell.outcome }}
+          DS_OUTCOME: ${{ steps.dataset.outcome }}
+          TK_OUTCOME: ${{ steps.tasks.outcome }}
+          SC_OUTCOME: ${{ steps.secrets.outcome }}
+        run: |
+          {
+            echo "| check | outcome |"
+            echo "| --- | --- |"
+            echo "| Markdown formatting (prettier) | $MD_OUTCOME |"
+            echo "| Shell linting (shellcheck) | $SH_OUTCOME |"
+            echo "| Dataset validation | $DS_OUTCOME |"
+            echo "| Harness task validation | $TK_OUTCOME |"
+            echo "| Secret scan | $SC_OUTCOME |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Separate job, and the only one that touches the network for model files: it
+  # pulls the 5 MB tokenizer asset and asserts that the pinned tokenizer still
+  # reproduces the prompt token counts the serving endpoint reported. See
+  # docs/encoding-gate.md. A drift here silently breaks training targets, so it
+  # gates independently of formatting noise.
+  encoding:
+    name: "Encoding gate: pinned tokenizer vs serving reference"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: "Checkout: repository sources"
+        uses: actions/checkout@v4
+
+      - name: "Toolchain: python environment with the pinned tokenizer stack"
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/check
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv-encoding
+          DEPS_PROFILE=cpu PYTHON="$PWD/.venv-encoding/bin/python" \
+            bash qwen4-35b-lora/train/install_deps.sh
+
+      - name: "Assets: fetch only the pinned tokenizer files (sha256-verified)"
+        run: |
+          set -euo pipefail
+          export ASSET_CACHE="$RUNNER_TEMP/asset-cache"
+          bash scripts/fetch_assets.sh --asset tokenizer_files
+          repo=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .repo' assets.lock.json)
+          rev=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .revision' assets.lock.json)
+          echo "TRAIN_TOKENIZER_DIR=$ASSET_CACHE/$repo/$rev" >> "$GITHUB_ENV"
+
+      - name: "Parity: reproduce the recorded prompt token counts (76 tasks, en+ru)"
+        run: .venv-encoding/bin/python qwen4-35b-lora/train/tokenizer_parity.py --mode verify
+
+      - name: "Check: dataset mix, contract hashes and the token-length budget"
+        env:
+          TRAIN_EXPECTED_PROMPT_TOKENS: "5584-5605"
+          ARTIFACTS_DIR: ${{ runner.temp }}/check
+        run: .venv-encoding/bin/python qwen4-35b-lora/train/train_qwen4.py --mode check
+
+      - name: "Artifacts: keep the check manifest"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: encoding-check
+          path: ${{ runner.temp }}/check/
+          if-no-files-found: warn
