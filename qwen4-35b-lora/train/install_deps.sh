@@ -2,16 +2,20 @@
 # Install the pinned Python stack inside a disposable container or venv.
 #
 # Profiles:
-#   gpu (default) the training stack: unsloth pulls its own compatible
-#                 transformers / trl / unsloth_zoo, so only the two pins we must
-#                 control explicitly are given here.
+#   gpu (default) the training stack: unsloth plus the pins we control. unsloth
+#                 pulls trl / unsloth_zoo / torch itself, but its transformers cap
+#                 (<=5.18.0) is stale - see the floor note below - so the gpu branch
+#                 forces the pinned transformers right after installing unsloth.
 #   cpu           the tokenizer stack only, for the encoding gate (no torch, no
 #                 unsloth, ~5 min less image work in CI).
 #
-# Floors (docs/sources/unsloth-qwen4-train.md): transformers>=5.26 for qwen4_moe
-# support, unsloth>=2026.12.9 for offload_layers="auto" and the experts-only
-# QLoRA path. The exact resolved set is written to $ARTIFACTS_DIR/env.txt so
-# every run records what it actually used.
+# Floors: transformers>=5.26 for qwen4_moe (first shipped in 5.26.0 per
+# unslothai/unsloth#21339; training verified on 5.26 in #21330), unsloth>=2026.12.9
+# for offload_layers="auto" and the experts-only QLoRA path. unsloth 2026.12.10
+# still declares transformers<=5.18.0, which predates qwen4_moe, so the gpu profile
+# forces TRANSFORMERS_VERSION past that stale cap - pip reports the unsloth conflict
+# as a warning and installs it anyway. The resolved set is written to
+# $ARTIFACTS_DIR/env.txt so every run records what it actually used.
 #
 # Why blobfile and xgrammar: the pinned tokenizer is a tiktoken Chat Encoding, so
 # tiktoken reads its vocabulary through blobfile. xgrammar is imported by the
@@ -39,6 +43,13 @@ case "$PROFILE" in
       "tiktoken==${TIKTOKEN_VERSION}" \
       "blobfile==${BLOBFILE_VERSION}" \
       "xgrammar==${XGRAMMAR_VERSION}"
+    # unsloth 2026.12.10 caps transformers at <=5.18.0, which has no qwen4_moe
+    # (first shipped in 5.26.0, unslothai/unsloth#21339). Force the pinned
+    # transformers in a second step; pip warns about the unsloth conflict and
+    # installs it anyway, and Unsloth verified Qwen4 training on 5.26+.
+    log "profile=gpu force transformers==$TRANSFORMERS_VERSION past the unsloth cap"
+    "$PYTHON" -m pip install --break-system-packages --upgrade \
+      "transformers==${TRANSFORMERS_VERSION}"
     ;;
   cpu)
     log "profile=cpu pip-install transformers tiktoken blobfile"
