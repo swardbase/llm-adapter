@@ -13,11 +13,19 @@ production tool contract. It is written to be operated by an agent.
 
    ```sh
    cd qwen4-35b-lora/glab-eval && uv run python validate_tasks.py
+   scripts/fetch_assets.sh --asset tokenizer_files
+   DEPS_PROFILE=cpu bash qwen4-35b-lora/train/install_deps.sh
+   TRAIN_TOKENIZER_DIR=<cache-dir> python qwen4-35b-lora/train/tokenizer_parity.py
    TRAIN_MODE=check python qwen4-35b-lora/train/train_qwen4.py
    python3 tools/scan_secrets.py --root . --exclude '*/.venv/*' --exclude '*/__pycache__/*' \
      --exclude '*/results/*/responses.jsonl' --exclude '*/results/*/failures.jsonl' \
      --exclude '*/glab-eval/docs/help-repo-view.txt'
    ```
+
+   The encoding commands are the ones that catch a real bug: if
+   `tokenizer_parity.py` fails, the token ids the adapter would train on are not
+   the ids the server produces, and every number downstream is meaningless.
+   `TRAIN_TOKENIZER_DIR` is the revision directory `fetch_assets.sh` prints.
 
 ## Rules that are not negotiable
 

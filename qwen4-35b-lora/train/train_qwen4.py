@@ -32,11 +32,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.metadata
+import importlib.util
 import json
 import os
 import platform
 import sys
 import threading
+import types
 import time
 import traceback
 from datetime import datetime, timezone
@@ -51,8 +53,6 @@ LOCK_PATH = ROOT.parent / "assets.lock.json"
 ASSET_ID = "base_model_bnb4bit"
 
 sys.path.insert(0, str(EVAL_ROOT))
-
-from common import sha256_file  # noqa: E402
 
 DEFAULT_MODEL = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit"
 DEFAULT_MIX = "tasks/shell/en,tasks/shell/ru,url/shell/en,url/shell/ru,ext/shell/en,ext/shell/ru"
@@ -117,8 +117,43 @@ def pinned_asset() -> dict[str, Any]:
     raise RuntimeError(f"{ASSET_ID} is not pinned in {LOCK_PATH}")
 
 
-def resolve_model_path() -> str:
-    """Prefer the pinned, sha256-verified local cache over the hub."""
+def ensure_tokenizer_importable() -> None:
+    """Make the pinned tokenizer importable without installing xgrammar.
+
+    transformers' dynamic-module loader resolves every name mentioned by the
+    model repo's remote tokenizer code, and `tokenization_qwen4.py` imports
+    `xgrammar` - used only inside `init_xgrammar()` for constrained decoding.
+    xgrammar depends on torch, which a CPU-only gate must not pull in. The
+    placeholder below satisfies the loader and raises if anything ever calls the
+    API, so encoding stays honest about what it needs.
+    """
+    try:
+        if importlib.util.find_spec("xgrammar") is not None:
+            return
+    except (ImportError, ValueError):  # pragma: no cover - exotic install states
+        return
+
+    stub = types.ModuleType("xgrammar")
+
+    class TokenizerInfo:  # noqa: D101 - placeholder for the real API
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise NotImplementedError(
+                "xgrammar is not installed; it is needed for constrained decoding, "
+                "not for tokenizing"
+            )
+
+    stub.TokenizerInfo = TokenizerInfo  # type: ignore[attr-defined]
+    sys.modules["xgrammar"] = stub
+    log("xgrammar absent: registered a placeholder (tokenization does not use it)")
+
+
+def resolve_model_path() -> tuple[str, str | None]:
+    """Prefer the pinned, sha256-verified local cache over the hub.
+
+    Returns the path/repo and the revision to request. The revision is always
+    explicit: the upstream repo is updated, so its branch head is not a
+    reproducible source.
+    """
     asset = pinned_asset()
     if asset["repo"] != MODEL_NAME and MODEL_NAME != DEFAULT_MODEL:
         raise RuntimeError(
@@ -131,18 +166,31 @@ def resolve_model_path() -> str:
         )
     )
     local = cache / asset["repo"] / asset["revision"]
-    if local.is_dir() and (cache / "lock.applied.json").is_file():
+    marker = local / f".asset-applied.{ASSET_ID}.json"
+    if local.is_dir() and marker.is_file():
         log(f"model source=local revision={asset['revision'][:12]} path={local}")
-        return str(local)
+        return str(local), None
     if LOCAL_ASSETS:
         raise RuntimeError(
             f"TRAIN_LOCAL_ASSETS=1 but the pinned asset is not cached at {local}; "
             "run scripts/fetch_assets.sh first"
         )
     log(f"model source=hub repo={asset['repo']} revision={asset['revision'][:12]}")
-    # The hub path is the repo id; the revision is verified by fetch_assets.sh and
-    # recorded in the run manifest, not baked into the model name.
-    return asset["repo"]
+    return asset["repo"], asset["revision"]
+
+
+def resolve_tokenizer_path() -> tuple[str, str | None]:
+    """Tokenizer source: TRAIN_TOKENIZER_DIR for CPU-only checks, else the model.
+
+    The check mode needs a few MB of tokenizer files rather than 45 GB of weights,
+    so CI can run it after fetching only the pinned `tokenizer_files` asset.
+    """
+    local_dir = os.environ.get("TRAIN_TOKENIZER_DIR")
+    if local_dir:
+        if not (Path(local_dir) / "tokenizer_config.json").is_file():
+            raise RuntimeError(f"TRAIN_TOKENIZER_DIR={local_dir} has no tokenizer_config.json")
+        return local_dir, None
+    return resolve_model_path()
 
 
 def load_shell_contract() -> tuple[dict[str, Any], str]:
@@ -295,15 +343,26 @@ def encoding_gate(tokenizer: Any, rows: list[dict[str, Any]], tool: dict[str, An
     )
 
     if EXPECTED_PROMPT_TOKENS:
-        want = int(EXPECTED_PROMPT_TOKENS)
-        got = max(measured_prompt_tokens)
-        if abs(got - want) > int(os.environ.get("TRAIN_TOKEN_TOLERANCE", "8")):
+        # Either "N" (compared with TRAIN_TOKEN_TOLERANCE) or "MIN-MAX", the range
+        # the serving endpoint reported for this contract. The range form is the
+        # honest one: the prompt length varies with the user request, so a single
+        # expected value only ever matches one row.
+        raw = EXPECTED_PROMPT_TOKENS.strip()
+        tolerance = int(os.environ.get("TRAIN_TOKEN_TOLERANCE", "8"))
+        bounds = raw.split("-", 1)
+        low, high = (int(bounds[0]), int(bounds[1])) if len(bounds) == 2 else (
+            int(raw) - tolerance,
+            int(raw) + tolerance,
+        )
+        outside = sorted({value for value in measured_prompt_tokens if not low <= value <= high})
+        if outside:
             raise RuntimeError(
-                f"tokenizer/endpoint disagreement: local prompt tokens={got}, "
-                f"endpoint reported {want} for the same contract. Fix the template "
-                "or the pinned tokenizer before training."
+                f"tokenizer/endpoint disagreement: local prompt tokens {outside} fall "
+                f"outside the endpoint's range {low}-{high} for the same contract. Fix "
+                "the template or the pinned tokenizer before training "
+                "(see docs/encoding-gate.md)."
             )
-        log(f"prompt token parity OK local={got} endpoint={want}")
+        log(f"prompt token parity OK local={sorted(set(measured_prompt_tokens))} endpoint_range={low}-{high}")
 
     all_lengths = [
         len(encode_row(tokenizer, to_messages(row, system_prompt), tool)["input_ids"]) for row in rows
@@ -396,14 +455,17 @@ def write_manifest(payload: dict[str, Any]) -> Path:
 def build_model():
     from unsloth import FastLanguageModel
 
+    model_source, revision = resolve_model_path()
     kwargs: dict[str, Any] = {
-        "model_name": resolve_model_path(),
+        "model_name": model_source,
         "max_seq_length": MAX_SEQ_LENGTH,
         "load_in_4bit": True,
         "load_in_8bit": False,
         "full_finetuning": False,
         "token": HF_TOKEN,
     }
+    if revision:
+        kwargs["revision"] = revision
     if OFFLOAD_LAYERS:
         kwargs["offload_layers"] = OFFLOAD_LAYERS
     model, tokenizer = FastLanguageModel.from_pretrained(**kwargs)
@@ -471,8 +533,13 @@ def main() -> int:
         if MODE == "check":
             from transformers import AutoTokenizer
 
+            ensure_tokenizer_importable()
+            tokenizer_source, tokenizer_revision = resolve_tokenizer_path()
             tokenizer = AutoTokenizer.from_pretrained(
-                resolve_model_path(), trust_remote_code=True, token=HF_TOKEN
+                tokenizer_source,
+                trust_remote_code=True,
+                token=HF_TOKEN,
+                **({"revision": tokenizer_revision} if tokenizer_revision else {}),
             )
             manifest["encoding"] = encoding_gate(tokenizer, rows, tool, system_prompt)
             manifest["status"] = "ok"

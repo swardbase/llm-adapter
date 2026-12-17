@@ -17,6 +17,7 @@ the rules; the filled entries live next to each adapter.
 | `contract`         | sha256 of the system prompt and tool schema                                              | dataset manifests + run manifest           |
 | `harness`          | `config_hash` of the frozen evaluation config                                            | run manifest                               |
 | `eval`             | pass rate per language per rep, plus the control (unadapted) numbers from the same build | `model-eval/results/`, `lora-eval/out/`    |
+| `encoding`         | tokenizer/serving prompt-token parity: tasks compared, exact matches, max abs delta       | `train/tokenizer-parity.json`              |
 | `memory`           | peak VRAM, peak host RSS, offloaded layers, seconds per step                             | `run_manifest_probe.json` / train manifest |
 | `date`, `operator` | when the run happened and under which CI run id                                          | CI run URL                                 |
 | `scope`            | what the adapter is allowed to do, and what must not be expected of it                   | adapter README `Known limits`              |
@@ -56,6 +57,11 @@ contract:
 harness:
   config_hash_en: "89b84f51"
   config_hash_ru: "d030853e"
+encoding:                       # pinned tokenizer vs serving counts, 2026-12-17
+  reference: train/tokenizer-parity.json
+  tasks_compared: 76
+  exact_matches: 76
+  max_abs_delta: 0
 eval:
   control:                        # unadapted, suite base-local, 2026-12-17, 684 responses
     en: {pass_rate: 0.0000, valid_shell_call: 0.9211, command_match: 0.0000}

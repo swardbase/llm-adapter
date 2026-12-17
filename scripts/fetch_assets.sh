@@ -83,6 +83,7 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
   dest="$CACHE/$repo/$rev"
   mkdir -p "$dest"
   total_assets=$((total_assets + 1))
+  n_total=$(jq -r ".assets[$idx].files | length" "$LOCK")
   log "asset=$id repo=$repo revision=${rev:0:12} -> ${dest#"$CACHE"/}"
 
   n_ok=0
@@ -130,9 +131,27 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
     n_bytes=$((n_bytes + bytes))
   done < <(jq -r ".assets[$idx].files[] | [.path, .bytes, .sha256] | @tsv" "$LOCK")
 
+  n_have=$(find "$dest" -name '*.sha256ok' 2>/dev/null | wc -l)
+  [ "$n_have" -ge "$n_total" ] ||
+    die "asset $id incomplete: $n_have of $n_total files verified"
+  # Per-asset marker: callers that only need one asset (the CPU encoding gate
+  # needs 5 MB, not 45 GB) must be able to tell that apart from a full cache.
+  jq -Sn --arg id "$id" --arg repo "$repo" --arg rev "$rev" --argjson files "$n_total" \
+    '{id: $id, repo: $repo, revision: $rev, files: $files}' \
+    >"$dest/.asset-applied.$id.json"
   log "asset=$id verified=$n_ok fetched=$n_get fetched_bytes=$n_bytes"
 done
 
-# A single marker so callers can tell the whole lock is present and valid.
-jq -S '.assets | map({id, repo, revision})' "$LOCK" >"$CACHE/lock.applied.json"
+# The whole-lock marker is only written when every asset in the lock is present,
+# so a partial fetch can never be mistaken for a complete base-model cache.
+complete=1
+while IFS=$'\t' read -r id repo rev; do
+  [ -f "$CACHE/$repo/$rev/.asset-applied.$id.json" ] || complete=0
+done < <(jq -r '.assets[] | [.id, .repo, .revision] | @tsv' "$LOCK")
+if [ "$complete" = 1 ]; then
+  jq -S '.assets | map({id, repo, revision})' "$LOCK" >"$CACHE/lock.applied.json"
+  log "lock complete"
+else
+  log "lock incomplete: some assets were not fetched (per-asset markers only)"
+fi
 log "done assets=$total_assets cache=$CACHE"

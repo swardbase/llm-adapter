@@ -27,7 +27,11 @@ one the agent uses.
 # 1. Pin and verify the external artifacts (45.4 GB, cached, sha256-checked)
 scripts/fetch_assets.sh
 
-# 2. CPU-only gate: datasets, contract hashes, tokenizer encoding
+# 2. CPU-only gate (no GPU, no torch): datasets, contract hashes, tokenizer parity
+scripts/fetch_assets.sh --asset tokenizer_files    # 4.9 MB, pinned, verified
+DEPS_PROFILE=cpu bash qwen4-35b-lora/train/install_deps.sh
+export TRAIN_TOKENIZER_DIR=<cache-dir>/<repo>/<revision>   # fetch_assets prints this
+python qwen4-35b-lora/train/tokenizer_parity.py --mode verify
 TRAIN_MODE=check python qwen4-35b-lora/train/train_qwen4.py
 
 # 3. GPU: staged memory probe before any long run
@@ -51,10 +55,12 @@ uv run python validate_tasks.py
 assets.lock.json              every external artifact, pinned by revision + sha256
 scripts/fetch_assets.sh       idempotent, verified, refuses anything unpinned
 tools/scan_secrets.py         CI gate: credential shapes, PII, identifier pack
-docs/                         sources, pins, provenance, runner setup, registry
+docs/                         sources and pins, provenance, encoding gate, runner
+                              setup, registry
 qwen4-35b-lora/
   glab-eval/                  frozen harness: 38 tasks (en/ru), scoring, docs snapshots
-  train/                      dataset builder + validator, Qwen4 trainer, probe
+  train/                      dataset builder + validator, Qwen4 trainer, probe,
+                              tokenizer/serving parity gate
   lora-eval/                  adapter evaluation configuration and reports
   model-eval/                 adapter-free control runs on other endpoints
   convert/                    GGUF export for serving

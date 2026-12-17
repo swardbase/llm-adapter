@@ -13,7 +13,7 @@ tool contract** on GitLab CLI work: one read-only `shell` call with a
 | Contract      | OpenCode `shell` tool + system prompt, pinned bytes (`train/data/contracts/opencode/`)      |
 | Training data | 564 rows, EN/ru, three generated families (`train/data/README.md`)                          |
 | Eval          | frozen 38-task suite, EN + RU, 3 reps each (`glab-eval/`)                                   |
-| Status        | scaffold: baseline measured, memory probe and training pending                              |
+| Status        | scaffold: baseline + tokenizer parity measured; probe and training pending                  |
 
 ## Baseline (unadapted, measured in this repository)
 
@@ -34,15 +34,29 @@ Measured prompt size of the frozen contract: **5584–5605 tokens** (mean 5591.6
 so `max_seq_length` has to leave room above it. Reproducible: identical rates in
 all three reps at `temperature=0`.
 
+**Tokenizer/serving parity: 76/76 tasks exact, max |Δ| = 0.** The pinned tokenizer
+computes the same prompt token count the serving endpoint reported for every
+frozen task, in both languages (`train/tokenizer-parity.json`, gate:
+`train/tokenizer_parity.py`). Without this, a QLoRA run would train on a token
+stream the server never produces — Qwen4's Chat Encoding makes the old
+rendered-template parity check meaningless
+([../docs/encoding-gate.md](../docs/encoding-gate.md)).
+
 This control runs on a locally served IQ3_XXS quantization, not on the bnb-4bit
 training build — see `model-eval/README.md` for what may and may not be compared
 against it.
 
 ## Run it
 
+Paths below are relative to this directory; `scripts/` and `tools/` live one
+level up.
+
 ```sh
-scripts/fetch_assets.sh                                   # pinned, sha256-verified
-TRAIN_MODE=check python train/train_qwen4.py              # CPU gate: data + encoding
+../scripts/fetch_assets.sh                                # pinned, sha256-verified
+../scripts/fetch_assets.sh --asset tokenizer_files        # 4.9 MB for the CPU gate
+DEPS_PROFILE=cpu bash train/install_deps.sh
+TRAIN_TOKENIZER_DIR=<cache-dir> python train/tokenizer_parity.py --mode verify
+TRAIN_MODE=check python train/train_qwen4.py              # data + contract + lengths
 bash train/run_probe.sh                                   # GPU: memory, staged lengths
 bash train/run_train_qwen4.sh                             # GPU: train
 ADAPTER_DIR=<run>/adapter ARTIFACTS_DIR=<eval> bash lora-eval/run_lora_eval.sh

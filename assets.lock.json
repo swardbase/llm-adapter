@@ -341,6 +341,64 @@
           "sha256": "c84e9c5e79d3d05b7cdd19362a03d9b41cc1cc1af4c41b7ddabe399c1628a85a",
           "kind": "raw"
         }
+      ],
+      "retrieved_at": "2026-12-17"
+    },
+    {
+      "id": "tokenizer_files",
+      "repo": "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
+      "revision": "4d22cdf7ca216cda27207cf992d049ab926030f2",
+      "role": "tokenizer-only CPU gate (encoding parity without the 45 GB weights)",
+      "retrieved_at": "2026-12-17",
+      "files": [
+        {
+          "path": "encoding_qwen4.py",
+          "bytes": 32745,
+          "sha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+          "kind": "raw"
+        },
+        {
+          "path": "processing_qwen4.py",
+          "bytes": 31336,
+          "sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8",
+          "kind": "raw"
+        },
+        {
+          "path": "qwen4_detector.py",
+          "bytes": 7781,
+          "sha256": "c2d6667ed07497bda43030ad7e5b971d5248dd36a1e95f85fa2d80c8f42c3e05",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenization_qwen4.py",
+          "bytes": 14766,
+          "sha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+          "kind": "raw"
+        },
+        {
+          "path": "tiktoken.model",
+          "bytes": 4827458,
+          "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+          "kind": "lfs"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7334,
+          "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+          "kind": "raw"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5030,
+          "sha256": "2bf98b32b75a2db2743fe880cf2e7b60cc0c54838c5fd8a4986d98b0a8d686e8",
+          "kind": "raw"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 201,
+          "sha256": "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc",
+          "kind": "raw"
+        }
       ]
     }
   ]
