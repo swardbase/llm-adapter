@@ -82,8 +82,8 @@ BATCH_SIZE = int(os.environ.get("TRAIN_BATCH_SIZE", "1"))
 GRAD_ACCUM = int(os.environ.get("TRAIN_GRAD_ACCUM", "4"))
 SEED = int(os.environ.get("TRAIN_SEED", "3407"))
 OFFLOAD_LAYERS = os.environ.get("TRAIN_OFFLOAD_LAYERS", "auto")
-# Optional expert-stack LoRA (heavy: measured 42-44 GB peak elsewhere). Keep
-# off unless the probe says the memory budget allows it.
+# Optional expert-stack LoRA. Nothing in this repository has measured its peak
+# memory, so it stays off until the probe on this card says the budget allows it.
 EXPERT_LORA = env_bool("TRAIN_EXPERT_LORA")
 LOCAL_ASSETS = env_bool("TRAIN_LOCAL_ASSETS")
 HF_TOKEN = os.environ.get("HF_TOKEN") or None
