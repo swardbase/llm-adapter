@@ -1,0 +1,218 @@
+# Memory and feasibility probe for qwen4-35b-lora on the GPU host.
+#
+# Why this lives here and not in the GitHub workflow: the GPU is reachable from
+# the `gpu` Forgejo Actions runner on ai-host (rootless Podman, no sudo), and
+# model serving is owned by ai/llm-server. The GitHub workflows in this
+# repository are CPU-only gates. See docs/ci-runner.md.
+#
+# Three actions:
+#   status  GPU/disk state, cached assets, previous run manifests. Read-only.
+#   fetch   download and verify the pinned 45.4 GB base model into the host
+#           asset cache. No GPU, no lock: it is pure I/O and can run while a
+#           model is being served.
+#   probe   load the model, attach attention-only LoRA, run a few steps at each
+#           staged sequence length and record peak VRAM, peak host RSS and
+#           seconds per step. Takes gpu.lock for the whole run.
+#
+# One GPU, one job. The probe needs the card to itself, which means the served
+# model has to be stopped first - and that model may be what is answering the
+# very terminal you dispatch from. So `preempt=false` is the default: the probe
+# refuses to start while VRAM is in use and prints the dispatch command instead.
+name: Probe qwen4-35b-lora
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status | fetch | probe"
+        required: true
+        default: "status"
+        type: string
+      stages:
+        description: "Sequence lengths to probe, space separated"
+        required: false
+        default: "2048 4096 8192"
+        type: string
+      steps:
+        description: "Training steps per staged length"
+        required: false
+        default: "2"
+        type: string
+      preempt:
+        description: "Stop the served model to take the GPU (set true deliberately)"
+        required: false
+        default: "false"
+        type: string
+
+env:
+  ART_ROOT: /srv/containers/runner/training/llm-adapter
+  ASSET_CACHE: /srv/containers/runner/assets
+  TRAIN_IMAGE: docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
+  GPU_LOCK: /srv/containers/runner/gpu.lock
+
+jobs:
+  probe:
+    runs-on: gpu
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "Status: GPU, disk, cached assets, previous runs"
+        if: github.event.inputs.action == 'status' || github.event.inputs.action == 'fetch' || github.event.inputs.action == 'probe'
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          log "phase=status"
+          nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader || true
+          free -g | awk 'NR<=2 {printf "  mem %s %s GiB\n", $1, $2}'
+          df -h /srv/containers | tail -1 | awk '{printf "  disk %s used=%s free=%s\n", $6, $3, $4}'
+          if [ -f "$GPU_LOCK" ]; then
+            log "gpu.lock exists (holder is shown by flock in the probe step)"
+          fi
+          for id in base_model_bnb4bit tokenizer_files; do
+            marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
+            if [ -n "$marker" ]; then
+              log "asset=$id cached ($marker)"
+            else
+              log "asset=$id NOT cached"
+            fi
+          done
+          find "$ART_ROOT/runs" -maxdepth 2 -name 'run_manifest_*.json' -printf '%T@ %p\n' 2>/dev/null |
+            sort -nr | head -n 5 | cut -d' ' -f2- | sed 's/^/  previous run: /' || true
+          BASH
+
+      - name: "Fetch: download and verify the pinned base model (no GPU, no lock)"
+        if: github.event.inputs.action == 'fetch' || github.event.inputs.action == 'probe'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          export ASSET_CACHE
+          mkdir -p "$ASSET_CACHE"
+          log "phase=fetch cache=$ASSET_CACHE"
+          # Idempotent and verified: every file lands as .part, is accepted only
+          # after sha256 and size match assets.lock.json, and a cached file with a
+          # matching marker is skipped. Re-running this step is cheap.
+          timeout 200m scripts/fetch_assets.sh --asset base_model_bnb4bit
+          log "phase=fetch-done"
+          BASH
+
+      - name: "Probe: staged memory measurement"
+        if: github.event.inputs.action == 'probe'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          STAGES: ${{ github.event.inputs.stages }}
+          STEPS: ${{ github.event.inputs.steps }}
+          PREEMPT: ${{ github.event.inputs.preempt }}
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          export ASSET_CACHE
+
+          run_name="probe-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$run_dir"
+          log "phase=preflight run=$run_name dir=$run_dir stages=\"$STAGES\" steps=$STEPS"
+
+          # Refuse to share the card: a probe measuring peak VRAM while another
+          # process holds memory reports a number that means nothing.
+          used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -n 1)
+          log "gpu memory used=${used}MiB"
+          if [ "${used:-0}" -gt 1024 ] && [ "${PREEMPT:-false}" != "true" ]; then
+            log "error the GPU is busy (${used}MiB). Stop the served model, then re-dispatch with preempt=true:"
+            log "  curl -fsS -X POST -H \"Authorization: token \$FORGEJO_TOKEN\" -H 'Content-Type: application/json' \\"
+            log "    # FORGEJO_URL and the served model name come from ai/llm-server (README: active model)"
+            log "    \"$FORGEJO_URL/api/v1/repos/ai/llm-server/actions/workflows/strata.yaml/dispatches\" \\"
+            log "    -d '{\"ref\":\"main\",\"inputs\":{\"action\":\"stop\",\"model\":\"<served-model>\",\"tail\":\"100\",\"report\":\"false\"}}'"
+            exit 1
+          fi
+
+          # Same lock ai/llm-server takes, so a serving start cannot race in.
+          exec 9>>"$GPU_LOCK"
+          flock -n 9 || { log "error gpu.lock is held by another job"; exit 1; }
+          log "gpu lock acquired"
+
+          (
+            while true; do
+              log "workflow-heartbeat run=$run_name"
+              sleep 60
+            done
+          ) &
+          hb_pid=$!
+
+          samples="$run_dir/nvidia-smi-samples.csv"
+          (
+            while :; do
+              nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >>"$samples" || true
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+
+          trap 'kill "$hb_pid" "$sampler_pid" 2>/dev/null || true; exec 9>&- || true' EXIT
+
+          timeout 180m podman run --rm --pull=never \
+            --device nvidia.com/gpu=all \
+            -v "$GITHUB_WORKSPACE:/workspace/src:rw" \
+            -v "$ART_ROOT:/workspace/artifacts:rw" \
+            -v "$ART_ROOT/hf:/workspace/.cache/huggingface:rw" \
+            -v "$ART_ROOT/pip-cache:/workspace/.cache/pip:rw" \
+            -v "$ASSET_CACHE:$ASSET_CACHE:ro" \
+            -e HF_HOME=/workspace/.cache/huggingface \
+            -e PIP_CACHE_DIR=/workspace/.cache/pip \
+            -e HF_TOKEN="${HF_TOKEN:-}" \
+            -e PYTHONUNBUFFERED=1 \
+            -e ASSET_CACHE="$ASSET_CACHE" \
+            -e TRAIN_LOCAL_ASSETS=1 \
+            -e PROBE_STAGES="$STAGES" \
+            -e PROBE_STEPS="$STEPS" \
+            -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
+            -w /workspace/src \
+            "$TRAIN_IMAGE" \
+            bash qwen4-35b-lora/train/run_probe.sh 2>&1 | tee "$run_dir/probe.log"
+
+          kill "$hb_pid" "$sampler_pid" 2>/dev/null || true
+          trap - EXIT
+
+          log "phase=verify"
+          test -f "$run_dir/probe_summary.txt" || { log "error probe_summary.txt missing"; exit 1; }
+          for manifest in "$run_dir"/run_manifest_probe_*.json; do
+            [ -f "$manifest" ] || continue
+            jq -c '{status, max_seq_length, memory, train: (.train // null)}' "$manifest" || true
+          done
+          nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader || true
+          log "phase=done run=$run_name"
+          BASH
+
+      - name: "Publish report branch"
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          cd "$GITHUB_WORKSPACE" || exit 1
+          out="ci-probe"
+          mkdir -p "$out"
+          latest_run=$(find "$ART_ROOT/runs" -maxdepth 1 -type d -name 'probe-*' -printf '%T@ %p\n' 2>/dev/null |
+            sort -nr | head -n 1 | cut -d' ' -f2- || true)
+          if [ -n "${latest_run:-}" ]; then
+            for f in probe_summary.txt probe.log nvidia-smi-samples.csv env.txt; do
+              [ -f "$latest_run/$f" ] && cp "$latest_run/$f" "$out/" || true
+            done
+            for m in "$latest_run"/run_manifest_probe_*.json; do
+              [ -f "$m" ] && cp "$m" "$out/" || true
+            done
+            log "report from $latest_run"
+          fi
+          git config user.name "forgejo-actions"
+          git config user.email "actions@forgejo.local"
+          git checkout -B ci/probe-report
+          git add -f "$out"
+          git commit -m "ci: qwen4-35b-lora probe report" || true
+          server="${GITHUB_SERVER_URL#http://}"
+          server="${server#https://}"
+          git push --force "http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git" HEAD:ci/probe-report ||
+            log "warning could not publish the report branch"
+          BASH

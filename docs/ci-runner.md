@@ -12,6 +12,65 @@ GPU stages need real hardware: one RTX 5090D v2 (24 GiB VRAM, 96 GiB host RAM)
 reachable only as a self-hosted runner. This page documents the one-time host
 setup and the rules the workflows rely on.
 
+## Where each gate runs
+
+The CPU gates and the GPU work run on different forges, because that is where
+the hardware and the runtime live:
+
+| Work                                     | Runner                        | Workflow                                    |
+| ---------------------------------------- | ----------------------------- | ------------------------------------------- |
+| Formatting, shell, datasets, secret scan | GitHub-hosted `ubuntu-latest` | `.github/workflows/pr.yml`                  |
+| Encoding gate (tokenizer vs serving)     | GitHub-hosted `ubuntu-latest` | `.github/workflows/pr.yml` (`encoding` job) |
+| Memory probe                             | Forgejo Actions runner `gpu`  | `.forgejo/workflows/probe-qwen4.yaml`       |
+| Training, adapter evaluation (later)     | same `gpu` runner             | `.forgejo/workflows/` (added per stage)     |
+
+`github` cannot reach the card: the GPU host is a LAN machine whose runner label
+is `gpu`, rootless Podman, no sudo, POSIX `sh` for `run` steps (every step here
+therefore invokes `bash -euo pipefail <<'BASH'`). `.github/workflows/gpu.yml` is
+the GitHub-runner variant of the same pipeline and stays unused until a
+self-hosted runner with the labels `[self-hosted, linux, gpu, rtx5090]` is
+registered against the GitHub repository. Dispatching it without one simply
+never starts.
+
+### The gpu runner
+
+Facts recorded from the runner (they drive every path below):
+
+- Host `ai-host`, RTX 5090 (24 GiB, compute capability 12.0), 96 GiB RAM, one
+  NVMe; `1.6 TiB` free on `/srv/containers`.
+- Jobs run as the `runner` user; `/srv/containers/runner` is writable and is
+  where every cache and artifact lives. `/srv/models` is root-owned - do not use
+  it.
+- One GPU, one job: `/srv/containers/runner/gpu.lock` is shared with `ai/llm-server`,
+  which serves the active model. A probe or a training run must hold the lock and
+  must not start while a model occupies VRAM.
+- Training image `docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime` is
+  used with `--pull=never`; pre-pull it, the runner has no registry credentials.
+
+### Probe
+
+```sh
+# read-only: GPU state, asset cache, previous runs
+curl -fsS -X POST -H "Authorization: token $FORGEJO_TOKEN" \
+  -H 'Content-Type: application/json' \
+  "$FORGEJO_URL/api/v1/repos/<owner>/<repo>/actions/workflows/probe-qwen4.yaml/dispatches" \
+  -d '{"ref":"main","inputs":{"action":"status"}}'
+```
+
+`action=fetch` downloads the pinned 45.4 GB base model into
+`/srv/containers/runner/assets` (verified, idempotent, needs no GPU and no lock).
+`action=probe` refuses to start while more than 1 GiB of VRAM is in use unless
+`preempt=true`: measuring peak VRAM next to a served model produces a number
+that means nothing, and stopping that model may cut off the endpoint answering
+the very terminal you dispatch from. So the intended sequence is: `status`,
+`fetch`, then stop the served model deliberately, then `probe` with
+`preempt=true`.
+
+Per-stage results land in `/srv/containers/runner/training/llm-adapter/runs/<probe-stamp>/`
+(`run_manifest_probe_<length>.json`, `probe_summary.txt`, `probe.log`,
+`nvidia-smi-samples.csv`) and a trimmed copy is force-pushed to the report branch
+`ci/probe-report`, so the numbers are reviewable without shell access.
+
 ## GPU exclusivity
 
 - Every GPU job takes an exclusive `flock` on `/srv/containers/runner/gpu.lock`

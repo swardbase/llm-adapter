@@ -14,6 +14,9 @@ read -r -a stages <<<"${PROBE_STAGES:-2048 4096 8192}"
 steps=${PROBE_STEPS:-2}
 export TRAIN_MODE=probe
 export TRAIN_STEPS="$steps"
+# Loading 45.4 GB from the hub mid-probe would hide a cache problem behind a long
+# download, and the numbers would describe a different build.
+export TRAIN_LOCAL_ASSETS="${TRAIN_LOCAL_ASSETS:-1}"
 
 bash train/install_deps.sh
 

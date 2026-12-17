@@ -446,7 +446,10 @@ def adapter_hashes(adapter_dir: Path) -> dict[str, str]:
 
 def write_manifest(payload: dict[str, Any]) -> Path:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = ARTIFACTS_DIR / f"run_manifest_{MODE}.json"
+    # The probe walks several sequence lengths in one job; each stage must keep its
+    # own manifest, otherwise the measurement that decides the run is lost.
+    suffix = f"_{MAX_SEQ_LENGTH}" if MODE == "probe" else ""
+    path = ARTIFACTS_DIR / f"run_manifest_{MODE}{suffix}.json"
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"manifest written {path}")
     return path
