@@ -54,7 +54,7 @@ ASSET_ID = "base_model_bnb4bit"
 
 sys.path.insert(0, str(EVAL_ROOT))
 
-DEFAULT_MODEL = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit"
+DEFAULT_MODEL = "unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit"
 DEFAULT_MIX = "tasks/shell/en,tasks/shell/ru,url/shell/en,url/shell/ru,ext/shell/en,ext/shell/ru"
 # Attention-only LoRA: full-attention projections plus the Gated DeltaNet
 # projections. Routed experts, the shared expert, the engram, the router and

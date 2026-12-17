@@ -4,16 +4,16 @@ LoRA adapter that makes `Qwen4-35B-A3B` follow the production OpenCode **`shell`
 tool contract** on GitLab CLI work: one read-only `shell` call with a
 `{"command": ...}` argument, chosen correctly from a 5.6k-token system prompt.
 
-| Field         | Value                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------- |
-| Base model    | `danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit` @ `4d22cdf7ca216cda27207cf992d049ab926030f2` |
-| Quantization  | bnb-4bit: NF4 routed experts, FP8 engram, BF16 elsewhere (45.4 GB on disk)                  |
-| Adapter       | LoRA r=16 α=16 dropout=0, attention only: `q,k,v,o,in_proj_qkv,in_proj_z,out_proj`          |
-| Frozen        | router, routed experts, shared expert, engram, vision stack                                 |
-| Contract      | OpenCode `shell` tool + system prompt, pinned bytes (`train/data/contracts/opencode/`)      |
-| Training data | 564 rows, EN/ru, three generated families (`train/data/README.md`)                          |
-| Eval          | frozen 38-task suite, EN + RU, 3 reps each (`glab-eval/`)                                   |
-| Status        | scaffold: baseline + tokenizer parity measured; probe and training pending                  |
+| Field         | Value                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------- |
+| Base model    | `unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit` @ `ab5757d473d6c4ee62dcbc32548598455d557ecc`  |
+| Quantization  | bnb-4bit: NF4 routed experts, FP8 engram, BF16 elsewhere (45.4 GB on disk)             |
+| Adapter       | LoRA r=16 α=16 dropout=0, attention only: `q,k,v,o,in_proj_qkv,in_proj_z,out_proj`     |
+| Frozen        | router, routed experts, shared expert, engram, vision stack                            |
+| Contract      | OpenCode `shell` tool + system prompt, pinned bytes (`train/data/contracts/opencode/`) |
+| Training data | 564 rows, EN/ru, three generated families (`train/data/README.md`)                     |
+| Eval          | frozen 38-task suite, EN + RU, 3 reps each (`glab-eval/`)                              |
+| Status        | scaffold: baseline + tokenizer parity measured; probe and training pending             |
 
 ## Baseline (unadapted, measured in this repository)
 

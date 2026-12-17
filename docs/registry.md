@@ -39,8 +39,8 @@ headline.
 id: qwen4-35b-lora
 version: null                     # no release tagged yet
 base_model:
-  repo: danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit
-  revision: 4d22cdf7ca216cda27207cf992d049ab926030f2
+  repo: unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit
+  revision: ab5757d473d6c4ee62dcbc32548598455d557ecc
 served_build: unknown             # GGUF export untested for Qwen4
 adapter:
   r: 16

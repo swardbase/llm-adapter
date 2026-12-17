@@ -24,14 +24,19 @@ Retrieved on 2026-12-17 (UTC).
 | `dh-model-card`       | `dh-model-card.md`       | Quantized model card           | `danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit` (README.md)           |
 | `dh-tokenizer-card`   | `dh-tokenizer-card.md`   | Tokenizer card                 | `danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit` (README-tokenizer.md) |
 | `unsloth-qwen4-train` | `unsloth-qwen4-train.md` | Fine-tuning guide              | `unsloth.ai/docs/models/qwen4/train`                                 |
-| `unsloth-mirror`      | —                        | Mirror (reference only)        | `huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit`              |
+| `unsloth-mirror`      | `unsloth-card.md`        | **Pinned** model card          | `huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit` (README.md)  |
 | `qwen-upstream`       | —                        | Upstream BF16 (reference only) | `huggingface.co/Qwen/Qwen4-35B-A3B`                                  |
 
-The `unsloth/` repository mirrors the model files of the `danielhanchen/` build:
-all 56 model and tokenizer files match by name, size and LFS SHA-256, while its
-README is a different document (Unsloth banner plus the upstream Qwen card). The
-`danielhanchen/` card therefore remains the pinned text for the quantization and
-T4/offload numbers.
+`danielhanchen/...` is where these bytes originated; `unsloth/...` is the org copy
+the hub itself records as `Duplicate from danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit`.
+Of the 55 paths in `assets.lock.json`, 54 are identical in both (by LFS oid, or by
+content sha256 for the small non-LFS files) and `README.md` differs by design: the
+org card is 18 251 B, the origin card 4 125 B.
+
+The lock follows the **org copy**, for durable ownership of a published artifact.
+The two cards therefore do different jobs: `unsloth-card.md` is the text that ships
+with the pinned bytes, and `dh-model-card.md` stays cited because it is the only one
+carrying the published T4 offload and peak-VRAM figures.
 
 ## Verify the lock
 
@@ -49,6 +54,10 @@ Re-fetch a snapshot, format it, then update its `sha256`, `bytes` and
 
 ```sh
 cd docs/sources
+REV=$(jq -r '.assets[] | select(.id=="base_model_bnb4bit") | .revision' ../assets.lock.json)
+curl -fsSL \
+  "https://huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/$REV/README.md" \
+  -o unsloth-card.md
 curl -fsSL \
   "https://huggingface.co/danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/main/README.md" \
   -o dh-model-card.md

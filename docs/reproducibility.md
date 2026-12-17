@@ -131,24 +131,31 @@ files agree by sha256 except `README.md` (4125 B in the origin, 18251 B in the
 mirror, which carries the generated Unsloth card). `README-tokenizer.md`, which the
 [encoding gate](encoding-gate.md) cites, is byte-identical in both.
 
-The lock pins the origin, for two reasons that are about the artifact: the sha256
-values published with this repository were computed against it, and its model card
-carries the only published memory numbers for this build on this kind of setup
-(`offload_layers = "auto"`, Unsloth 2026.12.9: 11.65 GB peak VRAM and 21.3 of
-31.3 GB host RAM on 2x T4 - upstream's measurements, quoted with that source, never
-as ours).
+The lock follows the **org copy**: an artifact that a paper depends on should be
+pinned to the account that will still own it, not to a personal one. The pin is
+`unsloth/...@ab5757d473d6`, and moving to it cost one hash entry - `README.md`,
+whose org text is 18 251 B against the origin card's 4 125 B - because every other
+pinned path is byte-identical in both.
 
-The risk of a personal account is real, so the escape hatch is prebuilt rather than
-invented under pressure: the cache is content-addressed, so re-pinning to
-`unsloth/...@ab5757d473d6` re-links the same bytes from `_by-sha256` and transfers
-nothing new. `ASSET_LOCK=<file>` runs that swap against a copy of the lock first.
+The origin card is still cited, and deliberately so: it carries the only published
+memory numbers for this build on this class of hardware (`offload_layers = "auto"`,
+Unsloth 2026.12.9: 11.65 GB peak VRAM and 21.3 of 31.3 GB host RAM on 2x T4). Those
+are upstream's measurements, quoted with that source, and never as ours.
+
+`README-tokenizer.md`, which the [encoding gate](encoding-gate.md) relies on, is
+byte-identical in both repositories, so the switch does not touch the tokenizer
+contract. Because the cache is content-addressed, a revision change transfers only
+what is genuinely absent: bytes already in `_by-sha256` are re-linked under the new
+revision directory. Bytes that were fetched before the store existed are not there,
+which is why the first fetch under the new pin pays for the 1.8 GiB shard that an
+earlier run left outside the store.
 
 ## Re-pinning the base model
 
 1. Read the new revision and its per-file hashes:
 
    ```sh
-   REPO=danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit
+   REPO=unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit
    REV=$(curl -fsS "https://huggingface.co/api/models/$REPO" | jq -r .sha)
    curl -fsS "https://huggingface.co/api/models/$REPO/tree/main?recursive=true" \
      | jq -r --arg r "$REV" '.[] | select(.type=="file")

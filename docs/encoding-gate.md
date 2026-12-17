@@ -51,7 +51,7 @@ frozen evaluation task with the pinned tokenizer and compares against the
 
 ```sh
 # record from a baseline run (needs the run directory, no endpoint at verify time)
-TRAIN_TOKENIZER_DIR=<cache>/danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit/<revision> \
+TRAIN_TOKENIZER_DIR=<cache>/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit/<revision> \
 python train/tokenizer_parity.py --mode record \
   --run glab-eval/results/<run-en> --run glab-eval/results/<run-ru> \
   --tasks glab-eval/tasks.jsonl --tasks glab-eval/tasks.ru.jsonl

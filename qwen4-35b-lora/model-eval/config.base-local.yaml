@@ -7,7 +7,7 @@
 #
 # This is a control for the harness and for "what the base model does with the
 # production shell contract". It is NOT the training base build
-# (danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit, NF4 experts + FP8 engram), so
+# (unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit, NF4 experts + FP8 engram), so
 # quote it as its own row, never as the adapter's control unless you also run
 # the same-quant control on the serving host.
 #

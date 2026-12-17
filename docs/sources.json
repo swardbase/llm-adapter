@@ -5,7 +5,7 @@
       "bytes": 5604,
       "file": "docs/sources/dh-model-card.md",
       "id": "dh-model-card",
-      "notes": "Pinned card for the training checkpoint: routed experts in NF4, engram n-gram table in FP8, everything else BF16; source of the T4 peak-VRAM, layer-offload and target_modules figures. Verified to mention Qwen4, engram and offload. Saved as prettier-normalized markdown (table padding, bullet markers), so compare rendered content rather than upstream bytes.",
+      "notes": "Origin model card (danielhanchen/...), the personal repo the unsloth/ copy was duplicated from. Kept because it is the only card carrying the published offload and peak-VRAM figures cited in docs/reproducibility.md. Not the pinned repository: the pin follows the unsloth/ org copy, so this is a cited source, not the pinned document.",
       "role": "quantized-model-card",
       "sha256": "0c79a604c718740a06a7fef8655e65357ad0df376837993031f62b2d6df6979e",
       "url": "https://huggingface.co/danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/main/README.md"
@@ -29,13 +29,14 @@
       "url": "https://unsloth.ai/docs/models/qwen4/train"
     },
     {
-      "bytes": null,
-      "file": null,
+      "bytes": 18251,
+      "file": "docs/sources/unsloth-card.md",
       "id": "unsloth-mirror",
-      "notes": "HTTP 200 (HEAD, 2026-12-17T14:59:49Z). Reference only, not snapshotted. Model and tokenizer files were verified against the danielhanchen build: 56 files matching by name, size and LFS SHA-256. README.md is not the same document (Unsloth banner plus the upstream Qwen card, 18251 B versus 4125 B), so the danielhanchen card remains the pinned text.",
-      "role": "mirror",
-      "sha256": null,
-      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit"
+      "notes": "Pinned repository for both assets since 2026-12-17: the org copy, chosen over the personal origin repo for durable ownership. Verified against the origin build: of the 55 pinned paths, 54 are identical by LFS oid or content sha256 and README.md differs by design (18251 B org card vs 4125 B origin card). Snapshot saved as raw upstream bytes, so this sha256 equals the pinned README.md entry. The URL carries a {revision} placeholder rather than the hash itself: resolve it from the `revision` field or from assets.lock.json, never from a branch name.",
+      "revision": "ab5757d473d6c4ee62dcbc32548598455d557ecc",
+      "role": "pinned-model-card",
+      "sha256": "6c328e80c0503dd0fe022cf5562d791f26011285364326473003d74d17565a8b",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/{revision}/README.md"
     },
     {
       "bytes": null,

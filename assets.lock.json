@@ -6,8 +6,8 @@
       "id": "base_model_bnb4bit",
       "role": "training base and same-build control (NF4 routed experts + FP8 engram)",
       "kind": "huggingface",
-      "repo": "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
-      "revision": "4d22cdf7ca216cda27207cf992d049ab926030f2",
+      "repo": "unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit",
+      "revision": "ab5757d473d6c4ee62dcbc32548598455d557ecc",
       "note": "The upstream repo is actively updated; pin the git revision, never the branch. unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit carries the same weights (identical file oids) under a different README.",
       "files_total_bytes": 45388262897,
       "files": [
@@ -31,8 +31,8 @@
         },
         {
           "path": "README.md",
-          "bytes": 4125,
-          "sha256": "ae9bf841c9b5a92ecd80cca1f19c6e2ca4ed259f2124d570e35f3313ae887047",
+          "bytes": 18251,
+          "sha256": "6c328e80c0503dd0fe022cf5562d791f26011285364326473003d74d17565a8b",
           "kind": "raw"
         },
         {
@@ -346,8 +346,8 @@
     },
     {
       "id": "tokenizer_files",
-      "repo": "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
-      "revision": "4d22cdf7ca216cda27207cf992d049ab926030f2",
+      "repo": "unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit",
+      "revision": "ab5757d473d6c4ee62dcbc32548598455d557ecc",
       "role": "tokenizer-only CPU gate (encoding parity without the 45 GB weights)",
       "retrieved_at": "2026-12-17",
       "files": [
