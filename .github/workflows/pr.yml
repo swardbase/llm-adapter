@@ -107,7 +107,16 @@ jobs:
       - name: "Checkout: repository sources"
         uses: actions/checkout@v4
 
-      - name: "Toolchain: python environment with the pinned tokenizer stack"
+      # Pinned, not the runner default: ubuntu-latest moved to CPython 3.14 and
+      # tiktoken has no cp314 wheel yet (its PyO3 build caps at 3.13), so an
+      # unpinned job fails building a wheel instead of running the gate. 3.12 is
+      # also what the tokenizer stack and the training image are exercised on.
+      - name: "Toolchain: Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Toolchain: venv with the pinned tokenizer stack"
         env:
           ARTIFACTS_DIR: ${{ runner.temp }}/check
         run: |

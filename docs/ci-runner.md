@@ -32,6 +32,16 @@ self-hosted runner with the labels `[self-hosted, linux, gpu, rtx5090]` is
 registered against the GitHub repository. Dispatching it without one simply
 never starts.
 
+### Python version
+
+The tokenizer stack needs a CPython with wheels: `tiktoken` ships cp39-cp313 and
+its source build caps at PyO3/3.13, so the encoding job pins
+`actions/setup-python@v5` with `3.12` rather than inheriting the runner default
+(ubuntu-latest moved to 3.14, where the gate dies building a wheel). The training
+container brings its own interpreter; `train/install_deps.sh` prints the resolved
+set into `env.txt` either way, so a version that only exists in one place is
+visible in the artifact.
+
 ### The gpu runner
 
 Facts recorded from the runner (they drive every path below):
