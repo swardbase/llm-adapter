@@ -49,6 +49,13 @@ Concretely excluded:
 - evaluation results produced against private endpoints, and any numbers whose
   build is not pinned in `assets.lock.json`.
 
+What **is** published is the baseline this repository measured itself: per-run
+`manifest.json`, `metrics.json`, `report.md` and `training_handoff.json` under
+`qwen4-35b-lora/glab-eval/results/`, plus the tokenizer parity reference
+`qwen4-35b-lora/train/tokenizer-parity.json`. Those carry task ids, hashes and
+counts — no verbatim model output, and no endpoint beyond a container-local
+alias that names the served build.
+
 The lessons that mattered were turned into synthetic specs (the `ext/shell`
 family) rather than published as data.
 

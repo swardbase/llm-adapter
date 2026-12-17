@@ -72,5 +72,8 @@ This repository is public.
   not publish.
 - `tools/scan_secrets.py` is a hard gate. The identifier pack it uses
   (`tools/names.pack`) is intentionally untracked — keep it out of the tree.
-- No endpoints, host paths or credentials in committed files beyond the
-  localhost defaults.
+- No credentials in committed files, ever. Endpoints: only loopback or
+  container-local aliases (`127.0.0.1`, `host.containers.internal`) naming the
+  served build, because a run manifest must attribute its numbers to a build.
+  A routable hostname, a host filesystem path or a key is a finding — stop and
+  regenerate the manifest rather than scrubbing the commit.

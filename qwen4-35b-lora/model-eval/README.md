@@ -42,8 +42,17 @@ results/
 ```
 
 Raw per-run directories live in `../glab-eval/results/` (the harness writes
-there); `responses.jsonl` and `failures.jsonl` are gitignored and travel as CI
-artifacts instead.
+there). Each run's `manifest.json`, `metrics.json`, `report.md`,
+`stability.json` and `training_handoff.json` **are** committed — a few KB per
+run, task ids and hashes only — so a number in this README can be attributed to
+a `config_hash`, a served build and a timestamp without access to any private
+runner. `responses.jsonl` and `failures.jsonl` (verbatim model output) are not:
+they are gitignored and travel as CI artifacts.
+
+`manifest.json` therefore records `endpoint: http://host.containers.internal:8080/v1`
+plus the served quantization id. That is a podman-internal alias, not real
+infrastructure, and it is what makes the control reproducible: the file names the
+build that produced the numbers.
 
 ## Writing a new suite
 
