@@ -195,6 +195,34 @@ jobs:
           cd "$GITHUB_WORKSPACE" || exit 1
           out="ci-probe"
           mkdir -p "$out"
+
+          # Host facts travel with every run: the API on this Forgejo does not
+          # expose job logs, so the report branch is how a probe run is reviewed
+          # without shell access to the GPU host.
+          {
+            echo "{"
+            echo "  \"at\": \"$(date -u +%FT%TZ)\","
+            echo "  \"action\": \"${{ github.event.inputs.action }}\","
+            nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader |
+              awk -F', ' '{printf "  \"gpu\": {\"name\": \"%s\", \"used_mib\": %s, \"total_mib\": %s},\n", $1, $2, $3}'
+            free -b | awk 'NR==2 {printf "  \"ram_bytes\": {\"total\": %s, \"available\": %s},\n", $2, $7}'
+            df -B1 --output=source,size,avail /srv/containers | tail -1 |
+              awk '{printf "  \"disk\": {\"device\": \"%s\", \"size\": %s, \"avail\": %s},\n", $1, $2, $3}'
+            echo "  \"assets_cached\": ["
+            first=1
+            for id in base_model_bnb4bit tokenizer_files; do
+              marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
+              [ -z "$marker" ] && continue
+              [ "$first" = 1 ] || echo ","
+              first=0
+              printf '    "%s"' "$id"
+            done
+            echo ""
+            echo "  ]"
+            echo "}"
+          } > "$out/status.json"
+          jq . "$out/status.json" >/dev/null 2>&1 && cp "$out/status.json" "$ART_ROOT/latest-status.json" ||
+            log "warning status.json is not valid JSON"
           latest_run=$(find "$ART_ROOT/runs" -maxdepth 1 -type d -name 'probe-*' -printf '%T@ %p\n' 2>/dev/null |
             sort -nr | head -n 1 | cut -d' ' -f2- || true)
           if [ -n "${latest_run:-}" ]; then
