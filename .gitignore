@@ -16,3 +16,7 @@ qwen4-35b-lora/glab-eval/results/*/raw_text*
 
 # The identifier pack for tools/scan_secrets.py is intentionally not committed.
 tools/names.pack
+
+# The Forgejo probe workflow tees its own output here, then copies it
+# to ci/probe-report; this Forgejo has no Actions log API.
+ci-action.log

@@ -14,13 +14,13 @@
 #           staged sequence length and record peak VRAM, peak host RSS and
 #           seconds per step. Takes gpu.lock for the whole run.
 #
-# Reading the output: this Forgejo (15.0.11) does not expose the Actions
-# jobs/logs API, so every run pushes ci/probe-report with ci-action.log (the
-# whole run log, including failures), status.json (host facts) and the probe
-# artifacts - the same convention ai/llm-server uses for ci/strata-report.
+# Reading the output: this Forgejo (15.0.11) exposes no Actions jobs/logs API,
+# so the run publishes its own output, the way ai/llm-server does - the log is
+# tee'd to ci-action.log in the workspace and pushed to ci/probe-report together
+# with ci-diagnostics.txt and the probe artifacts:
 #
-#   tea actions runs list --repo ai/sward-llm-adapter
-#   git fetch forge ci/probe-report && git show forge/ci/probe-report:ci-probe/ci-action.log
+#   git fetch forge ci/probe-report
+#   git show forge/ci/probe-report:ci-probe/ci-action.log
 #
 # One GPU, one job. The probe needs the card to itself, which means the served
 # model has to be stopped first - and that model may be what is answering the
@@ -57,7 +57,10 @@ env:
   ASSET_CACHE: /srv/containers/runner/assets
   TRAIN_IMAGE: docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
   GPU_LOCK: /srv/containers/runner/gpu.lock
-  CI_LOG: ${{ runner.temp }}/ci-action.log
+  # Relative on purpose: the log belongs to the checkout, which every step can
+  # write and the publish step can read. A path built from a context expression
+  # that does not expand silently becomes /ci-action.log, which nothing can.
+  CI_LOG: ci-action.log
 
 jobs:
   probe:
@@ -179,7 +182,7 @@ jobs:
             -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
             -w /workspace/src \
             "$TRAIN_IMAGE" \
-            bash qwen4-35b-lora/train/run_probe.sh 2>&1 | tee "$run_dir/probe.log"
+            bash qwen4-35b-lora/train/run_probe.sh 2>&1 | tee "$run_dir/probe.log" | tee -a "$CI_LOG"
 
           kill "$hb_pid" "$sampler_pid" 2>/dev/null || true
           trap - EXIT
@@ -195,7 +198,7 @@ jobs:
           log "phase=done run=$run_name"
           BASH
 
-      - name: "Publish report branch: ci-action.log, host facts, probe artifacts"
+      - name: "Publish report branch: log, diagnostics, host facts, artifacts"
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -207,16 +210,33 @@ jobs:
           out="ci-probe"
           mkdir -p "$out"
 
-          # The run's own log: this Forgejo has no log API, so the report branch is
-          # the only way to read what happened.
-          [ -f "$CI_LOG" ] && cp "$CI_LOG" "$out/ci-action.log" || log "warning no ci-action.log at $CI_LOG"
+          # The run's own log first: this Forgejo has no log API, so the report
+          # branch is the only way to read what happened. Copy before generating
+          # anything else, so a later failure still leaves the log published.
+          if [ -f "$CI_LOG" ]; then
+            cp "$CI_LOG" "$out/ci-action.log"
+            log "log published: $(wc -l < "$out/ci-action.log") lines"
+          else
+            printf 'no %s in %s\n' "$CI_LOG" "$(pwd)" > "$out/ci-action.log"
+            log "warning no run log at $CI_LOG"
+          fi
+
+          # Diagnostics, same idea as ai/llm-server's ci-diagnostics.txt.
+          {
+            echo "# host diagnostics $(date -u +%FT%TZ)"
+            echo "## nvidia-smi"; nvidia-smi || true
+            echo "## podman ps"; podman ps -a 2>/dev/null || true
+            echo "## free"; free -h || true
+            echo "## df"; df -h /srv/containers || true
+            echo "## gpu.lock holders"; pgrep -af gpu-lock || echo "  none"
+          } > "$out/ci-diagnostics.txt"
 
           # Host facts, so the next dispatch can be planned without shell access.
           {
             echo "{"
             echo "  \"at\": \"$(date -u +%FT%TZ)\","
             echo "  \"action\": \"$ACTION\","
-            nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader |
+            nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader,nounits |
               awk -F', ' '{printf "  \"gpu\": {\"name\": \"%s\", \"used_mib\": %s, \"total_mib\": %s},\n", $1, $2, $3}'
             free -b | awk 'NR==2 {printf "  \"ram_bytes\": {\"total\": %s, \"available\": %s},\n", $2, $7}'
             df -B1 --output=source,size,avail /srv/containers | tail -1 |
@@ -250,9 +270,6 @@ jobs:
               "$latest_run"/run_manifest_probe_*.json > "$out/probe-summary.jsonl" 2>/dev/null || true
           fi
 
-          if ! git add -f "$out" 2>/dev/null; then
-            log "warning nothing to publish"
-          fi
           git config user.name "forgejo-actions"
           git config user.email "actions@forgejo.local"  # scan-secrets: allow  bot identity, not a person
           git checkout -B ci/probe-report
