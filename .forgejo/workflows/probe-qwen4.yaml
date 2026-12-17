@@ -108,6 +108,28 @@ jobs:
           done
           # Presence only: a probe needs the hub token for nothing (assets are pinned
           # and cached), but a fetch does, and finding that out at 40 GB is wasteful.
+          # Are the bytes already here? The WAN channel is shared and slow, and this
+          # host has had the same family of Qwen4 weights copied over the LAN before
+          # (ai/llm-server docs/models.md). A shard that exists on disk should be
+          # linked, not downloaded again.
+          for root in /srv/containers/runner /srv/models; do
+            [ -d "$root" ] || continue
+            hits=$(find "$root" -maxdepth 6 -name 'model-00001-of-00033.safetensors' \
+                   -o -maxdepth 6 -iname '*Qwen4-35B-A3B*bnb*' 2>/dev/null | head -20 || true)
+            if [ -n "$hits" ]; then
+              log "local candidates under $root:"
+              echo "$hits" | while read -r c; do
+                if [ -d "$c" ]; then
+                  printf '  dir  %s (%s)\n' "$c" "$(du -sh "$c" 2>/dev/null | cut -f1)"
+                else
+                  printf '  file %s (%s)\n' "$c" "$(numfmt --to=iec "$(stat -c %s "$c")" 2>/dev/null || echo "?")"
+                fi
+              done
+            else
+              log "no local candidates under $root"
+            fi
+          done
+
           # Presence only, and deliberately not an expansion of the variable:
           # `${HF_TOKEN:+set}${HF_TOKEN:-unset}` would print the secret when it is set,
           # and this step's output is pushed to a branch.
