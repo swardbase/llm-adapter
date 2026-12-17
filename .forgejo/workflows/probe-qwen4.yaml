@@ -66,6 +66,9 @@ env:
   ART_ROOT: /srv/containers/runner/training/llm-adapter
   ASSET_CACHE: /srv/containers/runner/assets
   TRAIN_IMAGE: docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
+  # The image ai/llm-server downloads weights with: its venv carries
+  # huggingface_hub, so a fetch needs no install and no host state.
+  DOWNLOAD_IMAGE: docker.io/unsloth/unsloth:core-nightly-2026.11.08
   GPU_LOCK: /srv/containers/runner/gpu.lock
   # Relative on purpose: the log belongs to the checkout, which every step can
   # write and the publish step can read. A path built from a context expression
@@ -96,11 +99,13 @@ jobs:
 
           # --pull=never cannot download anything, so a missing image turns a probe
           # into an instant failure that looks like a GPU problem.
-          if podman image exists "$TRAIN_IMAGE" 2>/dev/null; then
-            log "train_image present $TRAIN_IMAGE"
-          else
-            log "train_image MISSING $TRAIN_IMAGE - pre-pull it, the runner has no registry credentials"
-          fi
+          for img in "$TRAIN_IMAGE" "$DOWNLOAD_IMAGE"; do
+            if podman image exists "$img" 2>/dev/null; then
+              log "image present $img"
+            else
+              log "image MISSING $img - pre-pull it, the runner has no registry credentials"
+            fi
+          done
           # Presence only: a probe needs the hub token for nothing (assets are pinned
           # and cached), but a fetch does, and finding that out at 40 GB is wasteful.
           # Presence only, and deliberately not an expansion of the variable:
