@@ -75,7 +75,9 @@ env:
 jobs:
   probe:
     runs-on: gpu
-    timeout-minutes: 240
+    # 8 hours: the asset fetch is resumable, so a timeout costs a re-dispatch,
+    # not 42 GiB of already-downloaded bytes.
+    timeout-minutes: 480
     steps:
       - uses: actions/checkout@v4
 
@@ -185,7 +187,11 @@ jobs:
           # The tokenizer comes first: it is 4.9 MB and it unblocks a tokenizer-only
           # check long before the 42 GiB weights land.
           scripts/fetch_assets.sh --asset tokenizer_files
-          timeout 200m scripts/fetch_assets.sh --asset base_model_bnb4bit
+          # Four streams: the asset is 33 shards of about 1.8 GiB, which is the shape
+          # that parallelises, and a single stream made the whole fetch a function of
+          # per-connection throughput. If this step still times out, re-dispatch -
+          # verified files are skipped and partials continue where they stopped.
+          timeout 420m scripts/fetch_assets.sh --asset base_model_bnb4bit --jobs 4
           kill "$hb_pid" 2>/dev/null || true
           trap - EXIT
           log "phase=fetch-done"
