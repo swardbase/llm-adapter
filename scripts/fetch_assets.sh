@@ -12,12 +12,22 @@
 #     it; --verify forces a full re-hash.
 #
 # Usage:
-#   scripts/fetch_assets.sh [--asset ID] [--verify] [--list] [--cache DIR]
+#   scripts/fetch_assets.sh [--asset ID] [--verify] [--list] [--cache DIR] [--jobs N]
 #
 # Environment:
 #   ASSET_CACHE / GPU_CACHE_DIR  cache root (default: ${GPU_CACHE_DIR:-$HOME/.cache/llm-adapter}/assets)
 #   HF_TOKEN                     optional bearer token for gated repos
+#   HF_ENDPOINT                  hub base URL, default https://huggingface.co
+#   FETCH_JOBS                   files downloaded in parallel (default 1)
+#   FETCH_STORE                  0 disables the content-addressed store (default 1)
 set -euo pipefail
+
+HUB="${HF_ENDPOINT:-https://huggingface.co}"
+FETCH_JOBS="${FETCH_JOBS:-1}"
+# FETCH_STORE=0 skips the content-addressed store (link and write), leaving a plain
+# per-revision cache. Used to exercise the download path against an already warm
+# cache without a store hit short-circuiting it.
+FETCH_STORE="${FETCH_STORE:-1}"
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 LOCK="${ASSET_LOCK:-$REPO_ROOT/assets.lock.json}"
@@ -51,6 +61,65 @@ put_in_store() { # $1 sha256, $2 accepted file
   ln -f "$2" "$sp" 2>/dev/null || cp -p "$2" "$sp"
 }
 
+# One file, from a pinned repo/revision, into $dest. Safe to run in the
+# background: it writes only $target.part and the two markers it owns.
+fetch_one() { # $1 repo, $2 revision, $3 path, $4 bytes, $5 sha256, $6 dest
+  local repo="$1" rev="$2" path="$3" bytes="$4" want="$5" dest="$6"
+  local target="$dest/$path" part url rc=0
+  part="$target.part"
+
+  local part_bytes
+  part_bytes=$(stat -c %s "$part" 2>/dev/null || echo 0)
+  if [ "$part_bytes" -gt "$bytes" ]; then
+    # A partial longer than the pinned file cannot be a prefix of it.
+    log "restart $path (partial $part_bytes > pinned $bytes)"
+    rm -f "$part"
+    part_bytes=0
+  fi
+
+  url="$HUB/$repo/resolve/$rev/$path"
+  # Resume, and never drop a partial on exit. At gigabyte scale an interrupted
+  # job is a normal event, and deleting the bytes it already moved makes the next
+  # dispatch pay for them twice - the trap this replaces turned every cancel into
+  # a lost download. A partial is removed only when sha256 proves it wrong.
+  local -a resume=() auth=()
+  [ "$part_bytes" -gt 0 ] && resume=(-C -)
+  [ -n "${HF_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $HF_TOKEN")
+
+  if [ "$part_bytes" -gt 0 ]; then
+    log "get $path ($bytes bytes, resuming at $part_bytes)"
+  else
+    log "get $path ($bytes bytes)"
+  fi
+  # --speed-limit aborts a stalled stream instead of letting it hold the job until
+  # the step timeout; --retry-all-errors retries, and -C - resumes from disk.
+  if ! curl -fL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 \
+    --speed-limit 10240 --speed-time 60 "${resume[@]}" "${auth[@]}" -o "$part" "$url"; then
+    rc=$?
+    log "download failed (curl $rc): $url - partial kept at $part"
+    return 1
+  fi
+
+  local actual actual_bytes
+  actual=$(sha_of "$part")
+  if [ "$actual" != "$want" ]; then
+    rm -f "$part"
+    log "sha256 mismatch for $path: want $want got $actual (partial deleted)"
+    return 1
+  fi
+  actual_bytes=$(stat -c %s "$part")
+  if [ "$actual_bytes" != "$bytes" ]; then
+    rm -f "$part"
+    log "size mismatch for $path: want $bytes got $actual_bytes (partial deleted)"
+    return 1
+  fi
+
+  mv "$part" "$target"
+  : >"$target.sha256ok"
+  [ "$FETCH_STORE" = 1 ] && put_in_store "$want" "$target"
+  log "ok $path"
+}
+
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() {
   printf 'fetch_assets: %s\n' "$*" >&2
@@ -60,6 +129,7 @@ die() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --asset) ONLY="${2:-}"; shift 2 ;;
+    --jobs) FETCH_JOBS="${2:-1}"; shift 2 ;;
     --verify) VERIFY=1; shift ;;
     --list) LIST=1; shift ;;
     --cache) CACHE="${2:-}"; shift 2 ;;
@@ -113,8 +183,7 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
 
   n_ok=0
   n_link=0
-  n_get=0
-  n_bytes=0
+  pids=()
   while IFS=$'\t' read -r path bytes want; do
     [ -n "$path" ] || continue
     case "$path" in
@@ -129,9 +198,9 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
       continue
     fi
 
-    if [ "$VERIFY" = 0 ] && link_from_store "$want" "$bytes" "$target"; then
+    if [ "$VERIFY" = 0 ] && [ "$FETCH_STORE" = 1 ] &&
+      link_from_store "$want" "$bytes" "$target"; then
       : >"$target.sha256ok"
-      n_ok=$((n_ok + 1))
       n_link=$((n_link + 1))
       log "store hit $path ($bytes bytes, no network)"
       continue
@@ -140,32 +209,27 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
     got=$(sha_of "$target" 2>/dev/null || echo "")
     if [ -f "$target" ] && [ "$got" = "$want" ]; then
       : >"$target.sha256ok"
-      put_in_store "$want" "$target"
+      [ "$FETCH_STORE" = 1 ] && put_in_store "$want" "$target"
       n_ok=$((n_ok + 1))
       continue
     fi
 
-    url="https://huggingface.co/$repo/resolve/$rev/$path"
-    log "get $path ($bytes bytes)"
-    auth=()
-    [ -n "${HF_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $HF_TOKEN")
-    part="$target.part"
-    trap 'rm -f "$part" 2>/dev/null || true' EXIT
-    curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 \
-      "${auth[@]}" -o "$part" "$url" || die "download failed: $url"
-    trap - EXIT
-
-    actual=$(sha_of "$part")
-    [ "$actual" = "$want" ] || die "sha256 mismatch for $path: want $want got $actual"
-    actual_bytes=$(stat -c %s "$part")
-    [ "$actual_bytes" = "$bytes" ] ||
-      die "size mismatch for $path: want $bytes got $actual_bytes"
-    mv "$part" "$target"
-    : >"$target.sha256ok"
-    put_in_store "$want" "$target"
-    n_get=$((n_get + 1))
-    n_bytes=$((n_bytes + bytes))
+    # Queued, not inline: one stream at a time made a 42 GiB asset a function of
+    # per-connection throughput, and the shard layout (33 files, ~1.8 GiB each) is
+    # exactly the shape that parallelises. FETCH_JOBS keeps the default sequential
+    # so nothing changes for small assets unless the caller asks.
+    fetch_one "$repo" "$rev" "$path" "$bytes" "$want" "$dest" &
+    pids+=("$!")
+    while [ "$(jobs -rp | wc -l)" -ge "$FETCH_JOBS" ]; do sleep 1; done
   done < <(jq -r ".assets[$idx].files[] | [.path, .bytes, .sha256] | @tsv" "$LOCK")
+
+  rc=0
+  for pid in ${pids[@]+"${pids[@]}"}; do
+    wait "$pid" || rc=1
+  done
+  # Partials survive on purpose, except the ones sha256 rejected, so re-running
+  # this command continues instead of starting over.
+  [ "$rc" = 0 ] || die "asset $id: one or more downloads failed (see the log; good partials were kept)"
 
   n_have=$(find "$dest" -name '*.sha256ok' 2>/dev/null | wc -l)
   [ "$n_have" -ge "$n_total" ] ||
@@ -175,7 +239,9 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
   jq -Sn --arg id "$id" --arg repo "$repo" --arg rev "$rev" --argjson files "$n_total" \
     '{id: $id, repo: $repo, revision: $rev, files: $files}' \
     >"$dest/.asset-applied.$id.json"
-  log "asset=$id verified=$n_ok fetched=$n_get linked_from_store=$n_link fetched_bytes=$n_bytes"
+  # Counters come from the markers, not from a loop variable: the downloads run in
+  # background subshells, whose arithmetic never reaches this shell.
+  log "asset=$id total=$n_total in_place=$n_ok from_store=$n_link downloaded=$((n_have - n_ok - n_link))"
 done
 
 # The whole-lock marker is only written when every asset in the lock is present,

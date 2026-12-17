@@ -48,6 +48,21 @@ and a cross-device failure falls back to a copy rather than to a download. This
 exists because the cache was originally keyed by `repo/revision` alone, which made
 choosing between two byte-identical mirrors cost a 42 GiB re-download.
 
+Transfers resume. A file downloads to `<target>.part`; if that partial already
+exists it is continued with `curl -C -`, and a partial longer than the pinned size
+is restarted because it cannot be a prefix. Partials are deleted only when sha256
+rejects them, so an interrupted job costs a re-run, not a re-download - which is
+what makes a step timeout recoverable rather than fatal. `--speed-limit 10240
+--speed-time 60` aborts a stalled stream instead of letting it hold a job for
+hours, and `--jobs N` downloads N files at once (the base asset is 33 shards of
+about 1.8 GiB). `HF_ENDPOINT` points at a mirror; `FETCH_STORE=0` disables the
+content-addressed store.
+
+Throughput is a property of the host's uplink, not of this script, and it has not
+been measured on ai-host: measured from a container on that LAN, one stream pulled
+about 1.15 MiB/s, which would put 42 GiB near 10 hours and is why the fetch is
+parallel, resumable, and bounded by recoverable timeouts.
+
 `ASSET_LOCK=<file>` points the script at a different lock, which is how the cache
 logic is tested without touching the pinned one.
 
