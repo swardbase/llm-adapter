@@ -122,7 +122,12 @@ jobs:
                 if [ -d "$c" ]; then
                   printf '  dir  %s (%s)\n' "$c" "$(du -sh "$c" 2>/dev/null | cut -f1)"
                 else
-                  printf '  file %s (%s)\n' "$c" "$(numfmt --to=iec "$(stat -c %s "$c")" 2>/dev/null || echo "?")"
+                  # mtime matters: a landed shard plus the run window that produced it
+                  # is a measured throughput for this host's uplink, which is the only
+                  # number that can size a 42 GiB fetch honestly.
+                  printf '  file %s (%s, landed %s)\n' "$c" \
+                    "$(numfmt --to=iec "$(stat -c %s "$c")" 2>/dev/null || echo "?")" \
+                    "$(stat -c %y "$c" 2>/dev/null | cut -d. -f1)"
                 fi
               done
             else
@@ -140,6 +145,14 @@ jobs:
           parts=$(find "$ASSET_CACHE" -name '*.part' 2>/dev/null | wc -l)
           store=$(du -sb "$ASSET_CACHE/_by-sha256" 2>/dev/null | cut -f1 || echo 0)
           log "cache parts=$parts store=$((store / 1073741824))GiB"
+          # What the asset directory actually holds, per revision: landed bytes and
+          # the count of sha256-verified files, so "partially fetched" is a number.
+          for d in "$ASSET_CACHE"/*/*/; do
+            [ -d "$d" ] || continue
+            ok=$(find "$d" -name '*.sha256ok' 2>/dev/null | wc -l)
+            bytes=$(du -sb "$d" 2>/dev/null | cut -f1 || echo 0)
+            log "cache_dir ${d#"$ASSET_CACHE"/} verified=$ok bytes=$((bytes / 1073741824))GiB"
+          done
           for id in base_model_bnb4bit tokenizer_files; do
             marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
             if [ -n "$marker" ]; then
