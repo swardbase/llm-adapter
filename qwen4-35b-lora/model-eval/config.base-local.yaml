@@ -1,0 +1,62 @@
+# Suite: unadapted base model on a locally running server (no training GPU).
+#
+# Purpose: measure the adapter-free control WITHOUT touching the GPU that
+# training uses. The model here is the same Qwen4-35B-A3B weights in a
+# GGUF/IQ3_XXS quantization served by strata (llama.cpp family) on the AMD
+# iGPU/dGPU box, reachable from a container at host.containers.internal.
+#
+# This is a control for the harness and for "what the base model does with the
+# production shell contract". It is NOT the training base build
+# (danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit, NF4 experts + FP8 engram), so
+# quote it as its own row, never as the adapter's control unless you also run
+# the same-quant control on the serving host.
+#
+# The API key is never stored here: export GLAB_EVAL_API_KEY (for example from
+# LOCAL_STRATA_API_KEY) when running.
+#
+# Run (from glab-eval/):
+#   export GLAB_EVAL_CONFIG=../model-eval/config.base-local.yaml
+#   export GLAB_EVAL_API_KEY="$LOCAL_STRATA_API_KEY"
+#   GLAB_EVAL_LANG=en ./run_baseline.sh --suite base-local --rep r1
+#   GLAB_EVAL_LANG=ru ./run_baseline.sh --suite base-local-ru --rep r1
+#
+# `model_root: null` and `vllm_version: null` skip the vLLM-specific preflight
+# identity checks: this server exposes no /version and its /v1/models entries
+# have no root field.
+endpoint:
+  base_url: "http://host.containers.internal:8080/v1"
+  api_key: ""
+  model_id: "qwen4-35b-a3b-gsq-rco-iq3_xxs"
+  model_root: null
+  vllm_version: null
+
+generation:
+  temperature: 0
+  reasoning_effort: "low"
+  max_tokens: 512
+  seed: null
+
+runtime:
+  repeats: 3
+  concurrency: 4
+  timeout_s: 180
+  retries: 2
+  retry_backoff_s: 1.0
+  mode: "shell"
+
+shell_mode:
+  system_prompt: "../train/data/contracts/opencode/system-prompt.txt"
+  tool: "../train/data/contracts/opencode/shell-tool.json"
+
+versions:
+  # Vintage of the frozen task suite and its CLI reference snapshots.
+  glab_version: "1.100.0"
+  skill_version: "1.16.2"
+  parser_version: "qwen-xml-v1"
+  normalization_version: "norm-v1"
+
+paths:
+  tasks: "tasks.jsonl"
+  sources: "docs/sources.json"
+  chat_template: "docs/chat_template.jinja"
+  results: "results"

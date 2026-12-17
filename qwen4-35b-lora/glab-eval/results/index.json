@@ -1,0 +1,51 @@
+{
+  "suites": {
+    "smoke": {
+      "runs": [
+        {
+          "run_id": "smoke-20261217T145927Z-89b84f51-r1",
+          "config_hash": "89b84f51c20dfc6309f7475d903b54ff9b5d9e8f8a0060c9203e23112932bede",
+          "created_at": "2026-12-17T14:59:33.094413+00:00"
+        }
+      ]
+    },
+    "base-local": {
+      "runs": [
+        {
+          "run_id": "base-local-20261217T152157Z-89b84f51-r3",
+          "config_hash": "89b84f51c20dfc6309f7475d903b54ff9b5d9e8f8a0060c9203e23112932bede",
+          "created_at": "2026-12-17T15:26:30.292221+00:00"
+        },
+        {
+          "run_id": "base-local-20261217T151206Z-89b84f51-r2",
+          "config_hash": "89b84f51c20dfc6309f7475d903b54ff9b5d9e8f8a0060c9203e23112932bede",
+          "created_at": "2026-12-17T15:16:39.556260+00:00"
+        },
+        {
+          "run_id": "base-local-20261217T150259Z-89b84f51-r1",
+          "config_hash": "89b84f51c20dfc6309f7475d903b54ff9b5d9e8f8a0060c9203e23112932bede",
+          "created_at": "2026-12-17T15:06:48.904745+00:00"
+        }
+      ]
+    },
+    "base-local-ru": {
+      "runs": [
+        {
+          "run_id": "base-local-ru-20261217T152630Z-d030853e-r3",
+          "config_hash": "d030853e28b62140bf65edba7cc3cf16233d39a23e62a02523d06cab0575ca12",
+          "created_at": "2026-12-17T15:31:48.008091+00:00"
+        },
+        {
+          "run_id": "base-local-ru-20261217T151639Z-d030853e-r2",
+          "config_hash": "d030853e28b62140bf65edba7cc3cf16233d39a23e62a02523d06cab0575ca12",
+          "created_at": "2026-12-17T15:21:57.077045+00:00"
+        },
+        {
+          "run_id": "base-local-ru-20261217T150649Z-d030853e-r1",
+          "config_hash": "d030853e28b62140bf65edba7cc3cf16233d39a23e62a02523d06cab0575ca12",
+          "created_at": "2026-12-17T15:12:06.388431+00:00"
+        }
+      ]
+    }
+  }
+}

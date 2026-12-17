@@ -1,0 +1,50 @@
+{
+  "retrieved_at": "2026-12-17T14:59:49Z",
+  "sources": [
+    {
+      "bytes": 5604,
+      "file": "docs/sources/dh-model-card.md",
+      "id": "dh-model-card",
+      "notes": "Pinned card for the training checkpoint: routed experts in NF4, engram n-gram table in FP8, everything else BF16; source of the T4 peak-VRAM, layer-offload and target_modules figures. Verified to mention Qwen4, engram and offload. Saved as prettier-normalized markdown (table padding, bullet markers), so compare rendered content rather than upstream bytes.",
+      "role": "quantized-model-card",
+      "sha256": "0c79a604c718740a06a7fef8655e65357ad0df376837993031f62b2d6df6979e",
+      "url": "https://huggingface.co/danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/main/README.md"
+    },
+    {
+      "bytes": 7215,
+      "file": "docs/sources/dh-tokenizer-card.md",
+      "id": "dh-tokenizer-card",
+      "notes": "Qwen4 tokenizer and chat encoding reference: tiktoken BPE vocabulary, apply_chat_template flags (reasoning_effort, preserve_thinking) and the tokenizer-compat Jinja template. Byte-identical to README-tokenizer.md in the unsloth/ mirror. Saved as prettier-normalized markdown (upstream shipped CRLF line endings).",
+      "role": "tokenizer-card",
+      "sha256": "818780c6fbc3e0a13d2729dbe8faf0207c1e1751d21412aea80bccedddea7521",
+      "url": "https://huggingface.co/danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit/raw/main/README-tokenizer.md"
+    },
+    {
+      "bytes": 22361,
+      "file": "docs/sources/unsloth-qwen4-train.md",
+      "id": "unsloth-qwen4-train",
+      "notes": "Unsloth Qwen4 fine-tuning guide, retrieved as markdown by appending .md to the page URL. Source of the LoRA recipe, offload_layers = auto behaviour, GGUF formats and VRAM claims. GitBook directives are kept as published. Saved as prettier-normalized markdown.",
+      "role": "train-guide",
+      "sha256": "f756bd4a51cd6c65385a2059029cfd7c4fa2f47b847086b70e7773e8fc5122b5",
+      "url": "https://unsloth.ai/docs/models/qwen4/train"
+    },
+    {
+      "bytes": null,
+      "file": null,
+      "id": "unsloth-mirror",
+      "notes": "HTTP 200 (HEAD, 2026-12-17T14:59:49Z). Reference only, not snapshotted. Model and tokenizer files were verified against the danielhanchen build: 56 files matching by name, size and LFS SHA-256. README.md is not the same document (Unsloth banner plus the upstream Qwen card, 18251 B versus 4125 B), so the danielhanchen card remains the pinned text.",
+      "role": "mirror",
+      "sha256": null,
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit"
+    },
+    {
+      "bytes": null,
+      "file": null,
+      "id": "qwen-upstream",
+      "notes": "HTTP 200 (HEAD, 2026-12-17T14:59:49Z). Reference only, not snapshotted. Upstream BF16 model card (113.7 GB); base_model of the quantized build and the source of the tokenizer files.",
+      "role": "upstream",
+      "sha256": null,
+      "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# Local-only artifacts. Generated run output is published through CI artifacts
+# and releases, not committed; only aggregate JSON files are kept in-tree.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tmp/
+*.part
+*.sha256ok
+
+# Raw model output can be large. Keep the small auditable files, ignore the rest.
+qwen4-35b-lora/glab-eval/results/*/responses.jsonl
+qwen4-35b-lora/glab-eval/results/*/failures.jsonl
+qwen4-35b-lora/glab-eval/results/*/raw_text*
+
+# The identifier pack for tools/scan_secrets.py is intentionally not committed.
+tools/names.pack

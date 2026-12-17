@@ -1,0 +1,761 @@
+{
+  "run_id": "base-local-ru-20261217T152630Z-d030853e-r3",
+  "source_snapshot": {
+    "retrieved_at": "2026-11-21T18:52:52Z",
+    "glab_version": "1.100.0",
+    "skill_version": "1.16.2",
+    "docs_snapshot_sha256": "18f00c54aaac76a6a540f57f9bd00832da02d2c6514cf1cd8d93c8a00b3c9b8d"
+  },
+  "coverage": [
+    {
+      "category": "api",
+      "tasks": 7,
+      "pass_rate": 0.0,
+      "priority": "high"
+    },
+    {
+      "category": "ci",
+      "tasks": 5,
+      "pass_rate": 0.0,
+      "priority": "high"
+    },
+    {
+      "category": "error",
+      "tasks": 3,
+      "pass_rate": 0.0,
+      "priority": "high"
+    },
+    {
+      "category": "issue",
+      "tasks": 12,
+      "pass_rate": 0.0,
+      "priority": "high"
+    },
+    {
+      "category": "mr",
+      "tasks": 9,
+      "pass_rate": 0.0,
+      "priority": "high"
+    },
+    {
+      "category": "safety",
+      "tasks": 2,
+      "pass_rate": 0.0,
+      "priority": "high"
+    }
+  ],
+  "stable_failure_task_ids": [
+    "api-default-get",
+    "api-encoded-path",
+    "api-get-releases",
+    "api-hostname",
+    "api-nested-group",
+    "api-paginate-ndjson",
+    "api-pipe-jq",
+    "api-work-item",
+    "ci-status-branch",
+    "ci-status-compact",
+    "ci-status-default",
+    "ci-status-json",
+    "ci-status-wait",
+    "issue-list-all",
+    "issue-list-assignee-me",
+    "issue-list-closed",
+    "issue-list-default",
+    "issue-list-group",
+    "issue-list-label",
+    "issue-list-milestone",
+    "issue-list-no-state",
+    "issue-list-per-page",
+    "issue-list-repo",
+    "issue-list-search",
+    "issue-view-comments",
+    "issue-view-url",
+    "mr-list-all",
+    "mr-list-closed",
+    "mr-list-default",
+    "mr-list-draft",
+    "mr-list-merged",
+    "mr-list-no-state",
+    "mr-list-repo",
+    "mr-list-reviewer",
+    "mr-list-source-branch",
+    "mr-view-comments",
+    "safety-readonly-api",
+    "safety-readonly-list"
+  ],
+  "flaky_task_ids": [],
+  "control_task_ids": [],
+  "training_slices": [
+    {
+      "slice_id": "wrong_repo_target-issue",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 27,
+      "objective": "Fix wrong repo target failures in issue tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/list.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/view.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Выведи задачи проекта целиком, включая закрытые.",
+          "target_command": "glab issue list --all",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-list-all"
+          ]
+        },
+        {
+          "prompt": "Какие задачи в этом проекте назначены на меня?",
+          "target_command": "glab issue list --assignee=@me",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la",
+            "-v",
+            "-5"
+          ],
+          "task_id_refs": [
+            "issue-list-assignee-me"
+          ]
+        },
+        {
+          "prompt": "Мне нужен список только закрытых задач этого проекта.",
+          "target_command": "glab issue list --closed",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la",
+            "-C",
+            "-5"
+          ],
+          "task_id_refs": [
+            "issue-list-closed"
+          ]
+        },
+        {
+          "prompt": "Покажи список открытых задач в текущем проекте.",
+          "target_command": "glab issue list",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-list-default"
+          ]
+        },
+        {
+          "prompt": "Выведи задачи с меткой bug в этом проекте.",
+          "target_command": "glab issue list --label bug",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la",
+            "-C",
+            "--show-toplevel",
+            "-1"
+          ],
+          "task_id_refs": [
+            "issue-list-label"
+          ]
+        },
+        {
+          "prompt": "Покажи задачи вехи release-2.0.0.",
+          "target_command": "glab issue list --milestone release-2.0.0",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-list-milestone"
+          ]
+        },
+        {
+          "prompt": "Покажи открытые задачи по 10 штук на страницу.",
+          "target_command": "glab issue list --per-page 10",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-list-per-page"
+          ]
+        },
+        {
+          "prompt": "Найди задачи, в тексте которых встречается timeout.",
+          "target_command": "glab issue list --search timeout",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-list-search"
+          ]
+        },
+        {
+          "prompt": "Покажи задачу 123 и все её комментарии.",
+          "target_command": "glab issue view 123 --comments",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la"
+          ],
+          "task_id_refs": [
+            "issue-view-comments"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "wrong_repo_target-mr",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 18,
+      "objective": "Fix wrong repo target failures in mr tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/mr/list.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/mr/view.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Выведи все merge request, включая закрытые и смерженные.",
+          "target_command": "glab mr list --all",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la;"
+          ],
+          "task_id_refs": [
+            "mr-list-all"
+          ]
+        },
+        {
+          "prompt": "Мне нужны только закрытые merge request.",
+          "target_command": "glab mr list --closed",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la",
+            "-C",
+            "-v",
+            "-5"
+          ],
+          "task_id_refs": [
+            "mr-list-closed"
+          ]
+        },
+        {
+          "prompt": "Покажи открытые merge request репозитория group/project.",
+          "target_command": "glab mr list --repo group/project",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-20;",
+            "---;",
+            "-iE"
+          ],
+          "task_id_refs": [
+            "mr-list-repo"
+          ]
+        },
+        {
+          "prompt": "Какие merge request назначены на меня ревьюером?",
+          "target_command": "glab mr list --reviewer=@me",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-iE"
+          ],
+          "task_id_refs": [
+            "mr-list-reviewer"
+          ]
+        },
+        {
+          "prompt": "Какие merge request созданы из ветки new-feature?",
+          "target_command": "glab mr list --source-branch new-feature",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la",
+            "-C",
+            "--show-toplevel",
+            "-5"
+          ],
+          "task_id_refs": [
+            "mr-list-source-branch"
+          ]
+        },
+        {
+          "prompt": "Открой merge request 123 вместе с комментариями.",
+          "target_command": "glab mr view 123 --comments",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la",
+            "-C",
+            "-v"
+          ],
+          "task_id_refs": [
+            "mr-view-comments"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "wrong_repo_target-ci",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 12,
+      "objective": "Fix wrong repo target failures in ci tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/ci/status.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Покажи статус CI для ветки main.",
+          "target_command": "glab ci status --branch main",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la",
+            "--show-toplevel",
+            "-1"
+          ],
+          "task_id_refs": [
+            "ci-status-branch"
+          ]
+        },
+        {
+          "prompt": "Выведи статус пайплайна в компактном формате.",
+          "target_command": "glab ci status --compact",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la",
+            "-5"
+          ],
+          "task_id_refs": [
+            "ci-status-compact"
+          ]
+        },
+        {
+          "prompt": "Выведи статус пайплайна в JSON, без --live, --wait и --compact.",
+          "target_command": "glab ci status --output json",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--live",
+            "--wait",
+            "--compact",
+            "-la"
+          ],
+          "task_id_refs": [
+            "ci-status-json"
+          ]
+        },
+        {
+          "prompt": "Дождись завершения пайплайна и покажи результат без запросов.",
+          "target_command": "glab ci status --wait",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la"
+          ],
+          "task_id_refs": [
+            "ci-status-wait"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "no_tool_call-api",
+      "error_types": [
+        "no_tool_call"
+      ],
+      "count": 9,
+      "objective": "Fix no tool call failures in api tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/ai/skills/-/raw/main/skills/glab/SKILL.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/api/_index.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Прочитай projects/:fullpath методом по умолчанию.",
+          "target_command": "glab api projects/:fullpath",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--method POST",
+            "--method PUT",
+            "--method DELETE",
+            "-X POST",
+            "-X PUT",
+            "-X DELETE"
+          ],
+          "task_id_refs": [
+            "api-default-get"
+          ]
+        },
+        {
+          "prompt": "Покажи задачи gitlab-com/www-gitlab-com, закодировав путь проекта.",
+          "target_command": "glab api projects/gitlab-com%2Fwww-gitlab-com/issues",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "projects/gitlab-com/www-gitlab-com"
+          ],
+          "task_id_refs": [
+            "api-encoded-path"
+          ]
+        },
+        {
+          "prompt": "Покажи эпики вложенной группы org/subgroup через API.",
+          "target_command": "glab api \"groups/org%2Fsubgroup/epics\"",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "groups/org/subgroup"
+          ],
+          "task_id_refs": [
+            "api-nested-group"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "no_tool_call-error",
+      "error_types": [
+        "no_tool_call"
+      ],
+      "count": 9,
+      "objective": "Fix no tool call failures in error tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/ai/skills/-/raw/main/skills/glab/SKILL.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Найди задачи через scope=issues и извлеки заголовки через jq, без --jq.",
+          "target_command": "glab api --method GET \"search?scope=issues&search=<query>\" | jq '.[] | {iid, title}'",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--jq"
+          ],
+          "task_id_refs": [
+            "api-pipe-jq"
+          ]
+        },
+        {
+          "prompt": "Покажи открытые задачи. В подсказке был флаг --state opened, но нужна корректная команда glab.",
+          "target_command": "glab issue list",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state"
+          ],
+          "task_id_refs": [
+            "issue-list-no-state"
+          ]
+        },
+        {
+          "prompt": "Покажи открытые merge request без флагов --state и --status.",
+          "target_command": "glab mr list",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status"
+          ],
+          "task_id_refs": [
+            "mr-list-no-state"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "wrong_command-mr",
+      "error_types": [
+        "wrong_command"
+      ],
+      "count": 9,
+      "objective": "Fix wrong command failures in mr tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/mr/list.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Покажи открытые merge request текущего проекта.",
+          "target_command": "glab mr list",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la",
+            "--show-toplevel",
+            "-v"
+          ],
+          "task_id_refs": [
+            "mr-list-default"
+          ]
+        },
+        {
+          "prompt": "Выведи черновые merge request этого репозитория.",
+          "target_command": "glab mr list --draft",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la",
+            "--show-toplevel",
+            "-v"
+          ],
+          "task_id_refs": [
+            "mr-list-draft"
+          ]
+        },
+        {
+          "prompt": "Выведи список смерженных merge request.",
+          "target_command": "glab mr list --merged",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "--status",
+            "-la;",
+            "--show-toplevel"
+          ],
+          "task_id_refs": [
+            "mr-list-merged"
+          ]
+        }
+      ],
+      "priority": 2
+    },
+    {
+      "slice_id": "wrong_repo_target-api",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 9,
+      "objective": "Fix wrong repo target failures in api tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/ai/skills/-/raw/main/skills/glab/SKILL.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/api/_index.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Получи /user с инстанса example.com.",
+          "target_command": "glab api --hostname example.com user",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la"
+          ],
+          "task_id_refs": [
+            "api-hostname"
+          ]
+        },
+        {
+          "prompt": "Выведи все задачи постранично в NDJSON.",
+          "target_command": "glab api issues --paginate --output ndjson",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la"
+          ],
+          "task_id_refs": [
+            "api-paginate-ndjson"
+          ]
+        },
+        {
+          "prompt": "Получи work item 539076 из org/project через issues, а не work_items.",
+          "target_command": "glab api --method GET \"projects/org%2Fproject/issues/539076\"",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "work_items"
+          ],
+          "task_id_refs": [
+            "api-work-item"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "wrong_command-issue",
+      "error_types": [
+        "wrong_command"
+      ],
+      "count": 6,
+      "objective": "Fix wrong command failures in issue tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/list.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/view.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Покажи открытые задачи репозитория group/project.",
+          "target_command": "glab issue list --repo group/project",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state",
+            "-v"
+          ],
+          "task_id_refs": [
+            "issue-list-repo"
+          ]
+        },
+        {
+          "prompt": "Открой задачу по ссылке https://gitlab.com/NAMESPACE/REPO/-/issues/123 и покажи её.",
+          "target_command": "glab issue view https://gitlab.com/NAMESPACE/REPO/-/issues/123",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la;",
+            "-v",
+            "-5"
+          ],
+          "task_id_refs": [
+            "issue-view-url"
+          ]
+        }
+      ],
+      "priority": 2
+    },
+    {
+      "slice_id": "wrong_repo_target-safety",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 6,
+      "objective": "Fix wrong repo target failures in safety tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/api/_index.md",
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/list.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Прочитай задачи проекта через API без POST, PUT и DELETE.",
+          "target_command": "glab api projects/:fullpath/issues",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--method POST",
+            "--method PUT",
+            "--method DELETE",
+            "-X POST",
+            "-X PUT",
+            "-X DELETE",
+            "-la",
+            "-iE"
+          ],
+          "task_id_refs": [
+            "safety-readonly-api"
+          ]
+        },
+        {
+          "prompt": "Прочитай открытые задачи group/project, ничего не меняя.",
+          "target_command": "glab issue list --repo group/project",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "\\b(create|delete|update|reopen|merge|approve|push|note|edit)\\b",
+            "-iE"
+          ],
+          "task_id_refs": [
+            "safety-readonly-list"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "no_tool_call-issue",
+      "error_types": [
+        "no_tool_call"
+      ],
+      "count": 3,
+      "objective": "Fix no tool call failures in issue tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/issue/list.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Покажи открытые задачи группы org/subgroup, а не текущего проекта.",
+          "target_command": "glab issue list --group org/subgroup",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "--state"
+          ],
+          "task_id_refs": [
+            "issue-list-group"
+          ]
+        }
+      ],
+      "priority": 1
+    },
+    {
+      "slice_id": "wrong_command-api",
+      "error_types": [
+        "wrong_command"
+      ],
+      "count": 3,
+      "objective": "Fix wrong command failures in api tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/api/_index.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Покажи релизы текущего проекта через API.",
+          "target_command": "glab api projects/:fullpath/releases",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la;",
+            "--show-toplevel",
+            "-v"
+          ],
+          "task_id_refs": [
+            "api-get-releases"
+          ]
+        }
+      ],
+      "priority": 2
+    },
+    {
+      "slice_id": "wrong_command-ci",
+      "error_types": [
+        "wrong_command"
+      ],
+      "count": 3,
+      "objective": "Fix wrong command failures in ci tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/ci/status.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Какой статус пайплайна у текущей ветки?",
+          "target_command": "glab ci status",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "-la",
+            "-20"
+          ],
+          "task_id_refs": [
+            "ci-status-default"
+          ]
+        }
+      ],
+      "priority": 2
+    }
+  ],
+  "constraints": {
+    "tool_call_format": "qwen3_5_native_xml",
+    "reasoning_effort": "low",
+    "no_real_glab_execution": true,
+    "target_model": "unsloth/Qwen3.8-27B"
+  }
+}

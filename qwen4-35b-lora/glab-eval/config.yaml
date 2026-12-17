@@ -1,0 +1,51 @@
+# Frozen evaluation config for the production OpenCode `shell` contract.
+#
+# One tool (`shell`), the frozen OpenCode system prompt, and the 38 frozen
+# tasks. The system prompt and tool schema are NOT declared here: shell mode
+# loads them verbatim from train/data/contracts/opencode/ (override with the
+# `shell_mode` section below), so training and scoring use the same bytes the
+# serving endpoint sends.
+#
+# The endpoint is connection info only. Override it without editing this file:
+#   GLAB_EVAL_ENDPOINT  base_url
+#   GLAB_EVAL_MODEL     model_id
+#   GLAB_EVAL_API_KEY   api_key   (never committed)
+# Other suites live in ../model-eval/ and reuse this file through
+# GLAB_EVAL_CONFIG.
+endpoint:
+  base_url: "http://127.0.0.1:8000/v1"
+  api_key: "vllm"
+  model_id: "qwen4-35b-lora"
+  model_root: null
+  vllm_version: null
+
+generation:
+  temperature: 0
+  reasoning_effort: "low"
+  max_tokens: 512
+  seed: null
+
+runtime:
+  repeats: 3
+  concurrency: 4
+  timeout_s: 120
+  retries: 2
+  retry_backoff_s: 1.0
+  mode: "shell"
+
+shell_mode:
+  system_prompt: "../train/data/contracts/opencode/system-prompt.txt"
+  tool: "../train/data/contracts/opencode/shell-tool.json"
+
+versions:
+  # Vintage of the frozen task suite and its CLI reference snapshots.
+  glab_version: "1.100.0"
+  skill_version: "1.16.2"
+  parser_version: "qwen-xml-v1"
+  normalization_version: "norm-v1"
+
+paths:
+  tasks: "tasks.jsonl"
+  sources: "docs/sources.json"
+  chat_template: "docs/chat_template.jinja"
+  results: "results"

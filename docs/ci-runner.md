@@ -1,0 +1,168 @@
+# CI runner guide
+
+This repository runs three GitHub Actions workflows:
+
+| Workflow                        | Where it runs                                                 | Purpose                                            |
+| ------------------------------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| `.github/workflows/pr.yml`      | GitHub-hosted `ubuntu-latest`                                 | CPU-only checks: formatting, lint, validators      |
+| `.github/workflows/gpu.yml`     | Self-hosted runner, labels `self-hosted, linux, gpu, rtx5090` | Probe / train / eval on the home GPU               |
+| `.github/workflows/release.yml` | GitHub-hosted `ubuntu-latest`                                 | Assemble and publish a GitHub Release on `v*` tags |
+
+GPU stages need real hardware: one RTX 5090D v2 (24 GiB VRAM, 96 GiB host RAM)
+reachable only as a self-hosted runner. This page documents the one-time host
+setup and the rules the workflows rely on.
+
+## GPU exclusivity
+
+- Every GPU job takes an exclusive `flock` on `/srv/containers/runner/gpu.lock`
+  for its whole duration (assets fetch, GPU stages, artifact upload). The lock
+  is held by a small holder process that spans workflow steps and is released
+  by an `if: always()` step.
+- **Concurrent GPU dispatches must fail fast, not queue.** `flock -n` never
+  waits: a second dispatch exits immediately with
+  `gpu.lock is held by another GPU job` and you re-dispatch later. This is
+  intended behaviour, not a bug, and it protects against two jobs overlapping
+  when several runner instances share the host or someone uses the GPU
+  interactively.
+- If a hard crash ever orphans a holder, recover with `pgrep -af
+gpu-lock-holder` and `kill` the pid; the lock also self-expires as a safety
+  net.
+
+## Host prerequisites
+
+Install and verify on the GPU host (as the user that will run the runner):
+
+| Tool                                | Why                                                         |
+| ----------------------------------- | ----------------------------------------------------------- |
+| NVIDIA driver + `nvidia-smi`        | GPU visibility; the workflow refuses to run without it      |
+| `podman`                            | Launches all GPU containers (`--device nvidia.com/gpu=all`) |
+| `nvidia-container-toolkit`          | Exposes the GPU to podman via CDI                           |
+| `uv`                                | Python project runner for the eval harness                  |
+| `shellcheck`                        | Local pre-push mirror of the `pr.yml` shell lint            |
+| `prettier`                          | Local pre-push mirror of the `pr.yml` Markdown check        |
+| `flock` (util-linux), `git`, `curl` | Locking and runner operation                                |
+
+Expose the GPU to podman through CDI once:
+
+```sh
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+```
+
+Pre-pull the runtime images (the workflows use `podman --pull=never` so jobs
+fail fast instead of downloading at dispatch time):
+
+```sh
+podman pull docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
+# plus the serving image pinned by the eval suite under
+# qwen4-35b-lora/lora-eval/, if different.
+```
+
+Prepare the shared artifact tree:
+
+```sh
+sudo mkdir -p /srv/containers/runner/training /srv/containers/runner/assets
+sudo chown -R "$USER":"$USER" /srv/containers/runner
+: > /srv/containers/runner/gpu.lock   # the flock file itself, stays empty
+```
+
+Layout under `/srv/containers/runner/`:
+
+- `gpu.lock` — the exclusive GPU lock (see above).
+- `assets/` — `GPU_CACHE_DIR`: pinned model assets downloaded by
+  `scripts/fetch_assets.sh` from `assets.lock.json`, sha256-verified. Persist
+  it; refetching base weights is the slow part of a cold run.
+- `training/<adapter_id>/runs/<adapter_id>-<stage>-<UTC timestamp>/` — one run
+  directory per stage execution; uploaded as a workflow artifact
+  (probe: memory measurements, train: manifest + adapter + `SHA256SUMS`,
+  eval: reports + `aggregate.json`).
+- `training/<adapter_id>/{hf,pip-cache,triton,torchinductor}/` — container
+  caches mounted into probe/train jobs.
+
+## One-time runner registration
+
+Use the official [actions runner](https://github.com/actions/runner/releases)
+installed directly on the GPU host (not inside a container, so `nvidia-smi`
+and podman are visible to the job). Check the Releases page for the newest
+`v2.x` tag and substitute it below:
+
+```sh
+mkdir -p ~/actions-runner && cd ~/actions-runner
+curl -L -o actions-runner.tar.gz \
+  "https://github.com/actions/runner/releases/download/v2.325.0/actions-runner-linux-x64-v2.325.0.tar.gz"
+tar xzf actions-runner.tar.gz
+```
+
+Get a registration token from the repository: **Settings → Actions → Runners →
+New runner → self-hosted** (the token is shown once and expires within an
+hour). Register with the labels `gpu.yml` selects on:
+
+```sh
+./config.sh \
+  --url https://github.com/swardbase/llm-adapter \
+  --token '<REGISTRATION_TOKEN>' \
+  --name gpu-rtx5090 \
+  --labels self-hosted,linux,gpu,rtx5090 \
+  --unattended
+```
+
+Run the runner as a systemd service so it survives reboots. `svc.sh` runs the
+service as the installing user, which keeps GPU and rootless-podman access:
+
+```sh
+sudo ./svc.sh install
+sudo ./svc.sh start
+sudo ./svc.sh status
+```
+
+With rootless podman, enable lingering so the service can reach the user
+podman socket without an active login session: `loginctl enable-linger
+"$USER"`. Logs are in `~/actions-runner/_diag/`. To unregister later:
+`./config.sh remove --token '<REGISTRATION_TOKEN>'` followed by
+`sudo ./svc.sh uninstall`.
+
+## Environment expectations
+
+- `GPU_CACHE_DIR=/srv/containers/runner/assets` — set by `gpu.yml`'s job
+  environment and passed to `scripts/fetch_assets.sh`. It is a fixed host
+  path on purpose (cache survives between jobs); do not point it at an
+  ephemeral temp directory.
+- `HF_TOKEN` — a **repository secret** (Settings → Secrets and variables →
+  Actions → Repository secrets). `gpu.yml` reads `secrets.HF_TOKEN` and passes
+  it into GPU containers as an environment variable only. It is never echoed
+  into logs, never written to a file in the repository, and never duplicated
+  into the runner's `.env`.
+- Any other host-side credentials (e.g. container registry auth for
+  `podman pull`) belong to the host's own credential stores, such as
+  `${XDG_CONFIG_HOME}/containers/auth.json`.
+
+The rule: secrets live in repository secrets and, where genuinely host-local,
+in the runner host's credential stores — never in repository files, never in
+workflow YAML, never in job logs.
+
+## Contracts the workflows call
+
+`gpu.yml` and `pr.yml` fail loudly if any of these are missing:
+
+| Path                                           | Runs on       | Contract                                                                                                                                                                                                                                                |
+| ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/fetch_assets.sh` + `assets.lock.json` | host          | Downloads each pinned asset into `$GPU_CACHE_DIR`, verifies sha256 from the lock file, exits non-zero on mismatch                                                                                                                                       |
+| `tools/scan_secrets.py`                        | host          | Stdlib only; `--root .` scans the tree, exit code 1 on findings                                                                                                                                                                                         |
+| `qwen4-35b-lora/train/run_probe.sh`            | GPU container | Reads `TRAIN_MAX_SEQ_LENGTH`, writes memory measurements into `$ARTIFACTS_DIR`                                                                                                                                                                          |
+| `qwen4-35b-lora/train/run_train_qwen4.sh`      | GPU container | Writes `manifest.json`, `adapter/` (config + safetensors) into `$ARTIFACTS_DIR`                                                                                                                                                                         |
+| `qwen4-35b-lora/lora-eval/run_lora_eval.sh`    | host          | Starts/stops its own GPU serving containers, drives `glab-eval` `run_eval.py --mode shell` + `score.py` for `EVAL_REPS` repetitions, writes reports and `aggregate.json` into `$ARTIFACTS_DIR`; assumes the gpu.lock is already held by the calling job |
+
+## Verifying the setup
+
+```sh
+nvidia-smi
+podman run --rm --device nvidia.com/gpu=all docker.io/library/ubuntu nvidia-smi
+uv --version && shellcheck --version && npx --yes prettier@3 --version
+```
+
+Then dispatch `gpu.yml` with `stage=probe` from the Actions tab and check the
+uploaded `*-probe-*` artifact, and dispatch it twice in quick parallel to
+confirm the second run fails fast on the lock.
+
+Related: [`pr.yml`](../.github/workflows/pr.yml),
+[`gpu.yml`](../.github/workflows/gpu.yml),
+[`release.yml`](../.github/workflows/release.yml).

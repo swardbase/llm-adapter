@@ -1,0 +1,347 @@
+{
+  "comment": "Every external artifact this repo depends on, pinned by revision and sha256. scripts/fetch_assets.sh refuses anything not listed here.",
+  "retrieved_at": "2026-12-17T15:05:28Z",
+  "assets": [
+    {
+      "id": "base_model_bnb4bit",
+      "role": "training base and same-build control (NF4 routed experts + FP8 engram)",
+      "kind": "huggingface",
+      "repo": "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
+      "revision": "4d22cdf7ca216cda27207cf992d049ab926030f2",
+      "note": "The upstream repo is actively updated; pin the git revision, never the branch. unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit carries the same weights (identical file oids) under a different README.",
+      "files_total_bytes": 45388262897,
+      "files": [
+        {
+          "path": ".gitattributes",
+          "bytes": 1587,
+          "sha256": "a4463a7f460702601a0c34af565bcc7cb4087182a7c0b2f02d8c909592406c44",
+          "kind": "raw"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11544,
+          "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+          "kind": "raw"
+        },
+        {
+          "path": "README-tokenizer.md",
+          "bytes": 7431,
+          "sha256": "2470b1f6cfb53ba6315270c97cf290e8cd5458a491cc5cd5a47c64709428df75",
+          "kind": "raw"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4125,
+          "sha256": "ae9bf841c9b5a92ecd80cca1f19c6e2ca4ed259f2124d570e35f3313ae887047",
+          "kind": "raw"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5030,
+          "sha256": "2bf98b32b75a2db2743fe880cf2e7b60cc0c54838c5fd8a4986d98b0a8d686e8",
+          "kind": "raw"
+        },
+        {
+          "path": "configuration.json",
+          "bytes": 29,
+          "sha256": "8fa209ef18ac53dea0c47cf8d6f4e92c907565a4971bee413c1772e314a251fa",
+          "kind": "raw"
+        },
+        {
+          "path": "encoding_qwen4.py",
+          "bytes": 32745,
+          "sha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+          "kind": "raw"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 201,
+          "sha256": "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc",
+          "kind": "raw"
+        },
+        {
+          "path": "model-00001-of-00033.safetensors",
+          "bytes": 1920045106,
+          "sha256": "9c516282cfa82fb07642d4217426907ca07dc1812f347c9ba4602584edced4f7",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00002-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "d61eb40919008f2f2f19ee119721a9ec9c2e26c16fda3b50729d64b4400619b8",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00003-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "cedaf359996348a411e5326f074471a782a441399d7b9690ce91ab79f39d7e9a",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00004-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "8f38464e7557bc08e11c56466505857936d0c86a9bc7fc3811f58b70f87f5b49",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00005-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "4304458e22571c0a8d11d3b453c61db2b3bbefc1162d3e11b459c25efbbea0bc",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00006-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "71d429169471cdb651082ec2fe6924fcb26c5d71bc3e1dd739f6bdc0b4183e92",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00007-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "6a063bcb2c4fbefd157f00a8fe58c09b9565371440613e37750137366af3f9c7",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00008-of-00033.safetensors",
+          "bytes": 1920044984,
+          "sha256": "45765e82265393aed2f66825be163594b6c49330116a22f4a2696375d2a98d38",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00009-of-00033.safetensors",
+          "bytes": 1920044992,
+          "sha256": "cee64e34ea12ef071dbd1ad7467b1a6b763529bfc81fb8b719800367f68bf0fc",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00010-of-00033.safetensors",
+          "bytes": 1920045000,
+          "sha256": "c71a114fbebd4593d59fc2489548665e828022df9f61782bd63cb0b4934614c9",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00011-of-00033.safetensors",
+          "bytes": 1581049617,
+          "sha256": "50275b4e547486ad34e02069e8c6fc0ba88242a9585bcf40b99ab7a46e7c4266",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00012-of-00033.safetensors",
+          "bytes": 969353344,
+          "sha256": "a0ae3efa5b3af5c26625eb9b09c0219df5d995dad2cd5529ba5c39b4b9b967cc",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00013-of-00033.safetensors",
+          "bytes": 830873714,
+          "sha256": "ecda57388bf7ce3efa9f7959c496610bc7d241c7f83d73f67a65c1f788ffac20",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00014-of-00033.safetensors",
+          "bytes": 830873713,
+          "sha256": "bbdb316ef213d763705771b706e32ad310d7d58dd4f1db120476003dc87658df",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00015-of-00033.safetensors",
+          "bytes": 830873713,
+          "sha256": "292508af711298202372131ee3828b3b132f1a6e7bc539b603c1b6feaabda4a1",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00016-of-00033.safetensors",
+          "bytes": 830873729,
+          "sha256": "3c3d240592fcf2ab370e33789f871c04ed129abbc8c0fb169e484efa9b821dba",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00017-of-00033.safetensors",
+          "bytes": 830939402,
+          "sha256": "47008db87b2c807c3bd0a91c94bfd1c98c1c5308f5e7c5ba90760aa2ba3d849d",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00018-of-00033.safetensors",
+          "bytes": 830873737,
+          "sha256": "cee2da55a1a8fd15d46a4c4833292d23dfa4c438e2781f029a1383cb68bc9fe3",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00019-of-00033.safetensors",
+          "bytes": 847651088,
+          "sha256": "70314f1506026bc36421a0212570a1801b36450f23ac98ccb337542b6da25f72",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00020-of-00033.safetensors",
+          "bytes": 833036714,
+          "sha256": "0658cc684ff5def0aab246cae4f83d3ef74ac885258419fe6c6d7fa39f63a8b7",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00021-of-00033.safetensors",
+          "bytes": 835068194,
+          "sha256": "c3a55b88740ee393710852bf6445d13de04a502502b6ca11193b08f919e36131",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00022-of-00033.safetensors",
+          "bytes": 830873737,
+          "sha256": "140c25c60aaffdeb877fef079080470888bc1b79b684015076a98ddc0bb5ab6e",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00023-of-00033.safetensors",
+          "bytes": 830890257,
+          "sha256": "420afad174da34de6ce233ef4ef14a2382c4b258563727da485287706715e5ab",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00024-of-00033.safetensors",
+          "bytes": 830873737,
+          "sha256": "a8aa3b4b9473870a4937bf83541f0be5e52cdd855e68a97c4a50723d757ade8d",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00025-of-00033.safetensors",
+          "bytes": 831922434,
+          "sha256": "a73b2a4453964268fc444bc97b91c05a3212cf907f7db86b5d9d6a186a08bc2c",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00026-of-00033.safetensors",
+          "bytes": 830873735,
+          "sha256": "41fab6ba32613a5e780f594a46a4a8ecc0db37b3e2ca60c643ce2a86355ea8dd",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00027-of-00033.safetensors",
+          "bytes": 902177330,
+          "sha256": "8ddb80e5384508bb543bd5c99ed538b8329257b6a70171c31c27684a945e7fd4",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00028-of-00033.safetensors",
+          "bytes": 832971026,
+          "sha256": "096f385fc838230a000b2ad82a4f4d5fd52cee3d58acc8f28849c2b05952222b",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00029-of-00033.safetensors",
+          "bytes": 830939418,
+          "sha256": "62f008a9c95f9b9388b2facfd134d48232f1cf0c1a3fc8286d81a219dbe98826",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00030-of-00033.safetensors",
+          "bytes": 830890256,
+          "sha256": "e51a1c6c00bc1a966d7433034c1509ab237021be8b98d16ca3499afb6b3450b9",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00031-of-00033.safetensors",
+          "bytes": 2795505064,
+          "sha256": "5e9c889f0485471166e07afc1337680dde0417f276ff4872f312d149a03ed307",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00032-of-00033.safetensors",
+          "bytes": 3983571640,
+          "sha256": "38bdaf8a27f15e6d82ae29932db913535edf8cff958e08f18d55a12726930a24",
+          "kind": "lfs"
+        },
+        {
+          "path": "model-00033-of-00033.safetensors",
+          "bytes": 1775812056,
+          "sha256": "2d1211f241b8887c6b9cd19a67b52e0ddb8d5d23dc33d9fbb9e6dd9e09c1de6e",
+          "kind": "lfs"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "bytes": 195344,
+          "sha256": "874e43ece70c95115155275c642bc38aa1a74075f1b4b03be6c91d2a64a08ce3",
+          "kind": "raw"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 476,
+          "sha256": "87f21cf5bc2c54d3932ae6f9c1a7a7bae4fa08f622a78b92242ff291f1aaad3b",
+          "kind": "raw"
+        },
+        {
+          "path": "processing_qwen4.py",
+          "bytes": 31336,
+          "sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8",
+          "kind": "raw"
+        },
+        {
+          "path": "processor_config.json",
+          "bytes": 132,
+          "sha256": "7d9a7834fe6f1b1510142f99002d51cef1654761976925642f08997b4dc276af",
+          "kind": "raw"
+        },
+        {
+          "path": "qwen4_detector.py",
+          "bytes": 7781,
+          "sha256": "c2d6667ed07497bda43030ad7e5b971d5248dd36a1e95f85fa2d80c8f42c3e05",
+          "kind": "raw"
+        },
+        {
+          "path": "tiktoken.model",
+          "bytes": 4827458,
+          "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+          "kind": "lfs"
+        },
+        {
+          "path": "tokenization_qwen4.py",
+          "bytes": 14766,
+          "sha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenizer-compat/chat_template.jinja",
+          "bytes": 11897,
+          "sha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenizer-compat/merges.txt",
+          "bytes": 3600846,
+          "sha256": "c816d8f77053cf52c4e3f7eca130460b3f6cc72c1eac31bb0251db38a86a75dd",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenizer-compat/tokenizer.json",
+          "bytes": 13305274,
+          "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+          "kind": "lfs"
+        },
+        {
+          "path": "tokenizer-compat/tokenizer_config.json",
+          "bytes": 8645,
+          "sha256": "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenizer-compat/vocab.json",
+          "bytes": 6970804,
+          "sha256": "af00aa80af1c7596b813f6f4123ffc70791aeafcf903f66dc5506cf8d93b7b42",
+          "kind": "raw"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7334,
+          "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+          "kind": "raw"
+        },
+        {
+          "path": "video_preprocessor_config.json",
+          "bytes": 471,
+          "sha256": "c84e9c5e79d3d05b7cdd19362a03d9b41cc1cc1af4c41b7ddabe399c1628a85a",
+          "kind": "raw"
+        }
+      ]
+    }
+  ]
+}
