@@ -149,14 +149,14 @@ jobs:
           # only way to tell "nothing started" from "half way there" is to look.
           parts=$(find "$ASSET_CACHE" -name '*.part' 2>/dev/null | wc -l)
           store=$(du -sb "$ASSET_CACHE/_by-sha256" 2>/dev/null | cut -f1 || echo 0)
-          log "cache parts=$parts store=$((store / 1073741824))GiB"
+          log "cache parts=$parts hub_bytes=$((store / 1073741824))GiB (the client cache, not a fetch target)"
           # What the asset directory actually holds, per revision: landed bytes and
           # the count of sha256-verified files, so "partially fetched" is a number.
           for d in "$ASSET_CACHE"/*/*/; do
             [ -d "$d" ] || continue
             ok=$(find "$d" -type f ! -name '*.part' ! -name '*.incomplete' 2>/dev/null | wc -l)
             bytes=$(du -sb "$d" 2>/dev/null | cut -f1 || echo 0)
-            log "cache_dir ${d#"$ASSET_CACHE"/} verified=$ok bytes=$((bytes / 1073741824))GiB"
+            log "cache_dir ${d#"$ASSET_CACHE"/} files=$ok bytes=$((bytes / 1073741824))GiB (sizes verified by the fetch step, not here)"
           done
           for id in base_model_bnb4bit tokenizer_files; do
             marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
