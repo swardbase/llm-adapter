@@ -475,7 +475,7 @@ def build_model():
     return model, tokenizer
 
 
-def attach_lora(model: Any) -> Any:
+def attach_lora(model: Any) -> tuple[Any, dict[str, int]]:
     from unsloth import FastLanguageModel
 
     kwargs: dict[str, Any] = {
@@ -495,7 +495,9 @@ def attach_lora(model: Any) -> Any:
     trainable, total = model.get_nb_trainable_parameters() if hasattr(model, "get_nb_trainable_parameters") else (0, 0)
     log(f"LoRA attached r={LORA_R} alpha={LORA_ALPHA} modules={','.join(ATTENTION_MODULES)}")
     log(f"trainable params={trainable} of {total} ({100 * trainable / max(total, 1):.4f}%)")
-    return {"trainable": trainable, "total": total}
+    # get_peft_model returns a new wrapper; the caller must rebind to it, or the
+    # trainer receives the bare quantized model and the quantization guard fires.
+    return model, {"trainable": trainable, "total": total}
 
 
 def main() -> int:
@@ -559,7 +561,7 @@ def main() -> int:
         torch.cuda.reset_peak_memory_stats()
         model, _fast_tokenizer = build_model()
         log("model loaded")
-        manifest["trainable"] = attach_lora(model)
+        model, manifest["trainable"] = attach_lora(model)
 
         # The tokenizer FastLanguageModel returns renders through the repo's
         # compat Jinja template (tokenizer-compat/), which rejects the frozen
