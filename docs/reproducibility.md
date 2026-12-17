@@ -116,20 +116,32 @@ run cannot start against a half-populated cache.
 
 ## Mirrors of the same build
 
-`unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit` (revision `ab5757d473d6c4ee62dcbc32548598455d557ecc`)
-is a mirror of the pinned `danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit`
-(revision `4d22cdf7ca216cda27207cf992d049ab926030f2`), published about 49 minutes
-later. Verified on 2026-12-17: 55 files and 42.27 GiB on both sides; all 33 weight
-shards, `config.json`, `tiktoken.model` and `tokenizer-compat/*` share the same
-LFS oid, which is the sha256; all 28 non-LFS files were downloaded from both and
-hashed, and every one matches except `README.md` (4125 B against 18251 B).
-`README-tokenizer.md`, which documents the chat encoding protocol this repository
-depends on, is identical in both.
+Two repositories publish this build, and they are not peers. `danielhanchen/...` is
+where the bytes originate; `unsloth/...` is a machine duplicate of it, and its own
+history says so:
 
-So the pin is a citation choice, not a technical one: the origin build is pinned
-because its model card is the text quoted in `docs/sources/`, and moving to the
-mirror later costs only the lock change plus a fresh card snapshot — the store
-means no bytes are re-downloaded.
+```text
+unsloth/...        2026-12-17T12:17  Duplicate from danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit
+danielhanchen/...  2026-12-17T11:28  Model card: repository renamed; current names, ...
+```
+
+Checked on 2026-12-17 through the hub API rather than inferred from the account
+name: both repos are public and ungated, both trees list the same 56 paths, and the
+files agree by sha256 except `README.md` (4125 B in the origin, 18251 B in the
+mirror, which carries the generated Unsloth card). `README-tokenizer.md`, which the
+[encoding gate](encoding-gate.md) cites, is byte-identical in both.
+
+The lock pins the origin, for two reasons that are about the artifact: the sha256
+values published with this repository were computed against it, and its model card
+carries the only published memory numbers for this build on this kind of setup
+(`offload_layers = "auto"`, Unsloth 2026.12.9: 11.65 GB peak VRAM and 21.3 of
+31.3 GB host RAM on 2x T4 - upstream's measurements, quoted with that source, never
+as ours).
+
+The risk of a personal account is real, so the escape hatch is prebuilt rather than
+invented under pressure: the cache is content-addressed, so re-pinning to
+`unsloth/...@ab5757d473d6` re-links the same bytes from `_by-sha256` and transfers
+nothing new. `ASSET_LOCK=<file>` runs that swap against a copy of the lock first.
 
 ## Re-pinning the base model
 
