@@ -14,6 +14,14 @@
 #           staged sequence length and record peak VRAM, peak host RSS and
 #           seconds per step. Takes gpu.lock for the whole run.
 #
+# Reading the output: this Forgejo (15.0.11) does not expose the Actions
+# jobs/logs API, so every run pushes ci/probe-report with ci-action.log (the
+# whole run log, including failures), status.json (host facts) and the probe
+# artifacts - the same convention ai/llm-server uses for ci/strata-report.
+#
+#   tea actions runs list --repo ai/sward-llm-adapter
+#   git fetch forge ci/probe-report && git show forge/ci/probe-report:ci-probe/ci-action.log
+#
 # One GPU, one job. The probe needs the card to itself, which means the served
 # model has to be stopped first - and that model may be what is answering the
 # very terminal you dispatch from. So `preempt=false` is the default: the probe
@@ -49,6 +57,7 @@ env:
   ASSET_CACHE: /srv/containers/runner/assets
   TRAIN_IMAGE: docker.io/pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
   GPU_LOCK: /srv/containers/runner/gpu.lock
+  CI_LOG: ${{ runner.temp }}/ci-action.log
 
 jobs:
   probe:
@@ -58,17 +67,15 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: "Status: GPU, disk, cached assets, previous runs"
-        if: github.event.inputs.action == 'status' || github.event.inputs.action == 'fetch' || github.event.inputs.action == 'probe'
+        if: always()
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          exec > >(tee -a "$CI_LOG") 2>&1
           log "phase=status"
           nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader || true
           free -g | awk 'NR<=2 {printf "  mem %s %s GiB\n", $1, $2}'
           df -h /srv/containers | tail -1 | awk '{printf "  disk %s used=%s free=%s\n", $6, $3, $4}'
-          if [ -f "$GPU_LOCK" ]; then
-            log "gpu.lock exists (holder is shown by flock in the probe step)"
-          fi
           for id in base_model_bnb4bit tokenizer_files; do
             marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
             if [ -n "$marker" ]; then
@@ -88,6 +95,7 @@ jobs:
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          exec > >(tee -a "$CI_LOG") 2>&1
           export ASSET_CACHE
           mkdir -p "$ASSET_CACHE"
           log "phase=fetch cache=$ASSET_CACHE"
@@ -108,6 +116,7 @@ jobs:
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          exec > >(tee -a "$CI_LOG") 2>&1
           export ASSET_CACHE
 
           run_name="probe-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -122,9 +131,9 @@ jobs:
           if [ "${used:-0}" -gt 1024 ] && [ "${PREEMPT:-false}" != "true" ]; then
             log "error the GPU is busy (${used}MiB). Stop the served model, then re-dispatch with preempt=true:"
             log "  curl -fsS -X POST -H \"Authorization: token \$FORGEJO_TOKEN\" -H 'Content-Type: application/json' \\"
-            log "    # FORGEJO_URL and the served model name come from ai/llm-server (README: active model)"
             log "    \"$FORGEJO_URL/api/v1/repos/ai/llm-server/actions/workflows/strata.yaml/dispatches\" \\"
             log "    -d '{\"ref\":\"main\",\"inputs\":{\"action\":\"stop\",\"model\":\"<served-model>\",\"tail\":\"100\",\"report\":\"false\"}}'"
+            log "  (FORGEJO_URL and the served model name: see ai/llm-server README)"
             exit 1
           fi
 
@@ -174,6 +183,7 @@ jobs:
 
           kill "$hb_pid" "$sampler_pid" 2>/dev/null || true
           trap - EXIT
+          exec 9>&- || true
 
           log "phase=verify"
           test -f "$run_dir/probe_summary.txt" || { log "error probe_summary.txt missing"; exit 1; }
@@ -185,10 +195,11 @@ jobs:
           log "phase=done run=$run_name"
           BASH
 
-      - name: "Publish report branch"
+      - name: "Publish report branch: ci-action.log, host facts, probe artifacts"
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION: ${{ github.event.inputs.action }}
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -196,13 +207,15 @@ jobs:
           out="ci-probe"
           mkdir -p "$out"
 
-          # Host facts travel with every run: the API on this Forgejo does not
-          # expose job logs, so the report branch is how a probe run is reviewed
-          # without shell access to the GPU host.
+          # The run's own log: this Forgejo has no log API, so the report branch is
+          # the only way to read what happened.
+          [ -f "$CI_LOG" ] && cp "$CI_LOG" "$out/ci-action.log" || log "warning no ci-action.log at $CI_LOG"
+
+          # Host facts, so the next dispatch can be planned without shell access.
           {
             echo "{"
             echo "  \"at\": \"$(date -u +%FT%TZ)\","
-            echo "  \"action\": \"${{ github.event.inputs.action }}\","
+            echo "  \"action\": \"$ACTION\","
             nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader |
               awk -F', ' '{printf "  \"gpu\": {\"name\": \"%s\", \"used_mib\": %s, \"total_mib\": %s},\n", $1, $2, $3}'
             free -b | awk 'NR==2 {printf "  \"ram_bytes\": {\"total\": %s, \"available\": %s},\n", $2, $7}'
@@ -221,24 +234,30 @@ jobs:
             echo "  ]"
             echo "}"
           } > "$out/status.json"
-          jq . "$out/status.json" >/dev/null 2>&1 && cp "$out/status.json" "$ART_ROOT/latest-status.json" ||
-            log "warning status.json is not valid JSON"
+
           latest_run=$(find "$ART_ROOT/runs" -maxdepth 1 -type d -name 'probe-*' -printf '%T@ %p\n' 2>/dev/null |
             sort -nr | head -n 1 | cut -d' ' -f2- || true)
           if [ -n "${latest_run:-}" ]; then
+            log "artifacts from $latest_run"
+            echo "$latest_run" > "$out/latest-run.txt"
             for f in probe_summary.txt probe.log nvidia-smi-samples.csv env.txt; do
               [ -f "$latest_run/$f" ] && cp "$latest_run/$f" "$out/" || true
             done
             for m in "$latest_run"/run_manifest_probe_*.json; do
               [ -f "$m" ] && cp "$m" "$out/" || true
             done
-            log "report from $latest_run"
+            jq -c '{status, max_seq_length, memory} | select(.memory != null)' \
+              "$latest_run"/run_manifest_probe_*.json > "$out/probe-summary.jsonl" 2>/dev/null || true
+          fi
+
+          if ! git add -f "$out" 2>/dev/null; then
+            log "warning nothing to publish"
           fi
           git config user.name "forgejo-actions"
           git config user.email "actions@forgejo.local"  # scan-secrets: allow  bot identity, not a person
           git checkout -B ci/probe-report
           git add -f "$out"
-          git commit -m "ci: qwen4-35b-lora probe report" || true
+          git commit -m "ci: qwen4-35b-lora probe report ($ACTION)" || true
           server="${GITHUB_SERVER_URL#http://}"
           server="${server#https://}"
           # The credential is the runner's own job token variable, never a literal.

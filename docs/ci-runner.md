@@ -42,6 +42,29 @@ container brings its own interpreter; `train/install_deps.sh` prints the resolve
 set into `env.txt` either way, so a version that only exists in one place is
 visible in the artifact.
 
+### Reading GPU-run output
+
+This Forgejo (15.0.11) exposes `GET /repos/{o}/{r}/actions/runs` but **not** the
+jobs or logs endpoints (`/actions/runs/{id}/jobs`, `/actions/runs/{id}/logs`
+return 404), and `tea actions runs logs` fails for the same reason. The
+convention, taken from `ai/llm-server`, is that the workflow publishes its own
+output: every run force-pushes `ci/probe-report` containing
+
+| File                           | Content                                                               |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `ci-probe/ci-action.log`       | the whole run log, failures included                                  |
+| `ci-probe/status.json`         | GPU memory, RAM, disk, which pinned assets are cached                 |
+| `ci-probe/probe-summary.jsonl` | one line per probed sequence length: status, peak VRAM, peak RSS      |
+| `ci-probe/latest-run.txt`      | the host path of the newest run directory (full artifacts live there) |
+
+So read the run with:
+
+```sh
+git fetch forge ci/probe-report
+git show forge/ci/probe-report:ci-probe/ci-action.log
+git show forge/ci/probe-report:ci-probe/status.json | jq .
+```
+
 ### The gpu runner
 
 Facts recorded from the runner (they drive every path below):
