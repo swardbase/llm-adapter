@@ -39,6 +39,18 @@ matching marker is skipped without being re-read — so the 45.4 GB base is
 downloaded once and reused by probe, training and evaluation. The script
 refuses any repo that is not in the lock.
 
+The bytes themselves are stored once. `$CACHE/_by-sha256/xx/<sha256>` is the
+canonical copy and each asset directory holds a hardlink to it, so the same
+weights reached through two mirrors or two revisions occupy the disk once and cost
+no network the second time; a log line reads `store hit <path> (N bytes, no
+network)`. Hardlinks need one filesystem, which the store is on by construction,
+and a cross-device failure falls back to a copy rather than to a download. This
+exists because the cache was originally keyed by `repo/revision` alone, which made
+choosing between two byte-identical mirrors cost a 42 GiB re-download.
+
+`ASSET_LOCK=<file>` points the script at a different lock, which is how the cache
+logic is tested without touching the pinned one.
+
 Both assets share one cache directory. Each writes `.asset-applied.<id>.json`
 inside its revision directory, and the whole-lock marker `lock.applied.json` is
 written only when **every** asset in the lock is complete, so a tokenizer-only
@@ -47,6 +59,23 @@ asset marker before it loads from disk.
 
 `TRAIN_LOCAL_ASSETS=1` makes the trainer refuse to reach the network, so a long
 run cannot start against a half-populated cache.
+
+## Mirrors of the same build
+
+`unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit` (revision `ab5757d473d6c4ee62dcbc32548598455d557ecc`)
+is a mirror of the pinned `danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit`
+(revision `4d22cdf7ca216cda27207cf992d049ab926030f2`), published about 49 minutes
+later. Verified on 2026-12-17: 55 files and 42.27 GiB on both sides; all 33 weight
+shards, `config.json`, `tiktoken.model` and `tokenizer-compat/*` share the same
+LFS oid, which is the sha256; all 28 non-LFS files were downloaded from both and
+hashed, and every one matches except `README.md` (4125 B against 18251 B).
+`README-tokenizer.md`, which documents the chat encoding protocol this repository
+depends on, is identical in both.
+
+So the pin is a citation choice, not a technical one: the origin build is pinned
+because its model card is the text quoted in `docs/sources/`, and moving to the
+mirror later costs only the lock change plus a fresh card snapshot — the store
+means no bytes are re-downloaded.
 
 ## Re-pinning the base model
 

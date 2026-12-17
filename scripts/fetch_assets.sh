@@ -20,11 +20,36 @@
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-LOCK="$REPO_ROOT/assets.lock.json"
+LOCK="${ASSET_LOCK:-$REPO_ROOT/assets.lock.json}"
 CACHE="${ASSET_CACHE:-${GPU_CACHE_DIR:-$HOME/.cache/llm-adapter}/assets}"
 ONLY=""
 VERIFY=0
 LIST=0
+
+# Content-addressed store. `$CACHE/$repo/$rev/` is where an asset lives, but the
+# bytes are keyed by the sha256 already pinned in the lock, so the same weights
+# fetched from two mirrors (or two revisions) occupy the disk once: the asset
+# directories hold hardlinks into `_by-sha256`. Hardlinks need one filesystem,
+# which the store is on by construction; a cross-device failure falls back to a
+# copy rather than to a download.
+store_path() { printf '%s/_by-sha256/%s/%s' "$CACHE" "${1:0:2}" "$1"; }
+
+link_from_store() { # $1 sha256, $2 expected bytes, $3 target path
+  local sp
+  sp=$(store_path "$1")
+  [ -f "$sp" ] || return 1
+  [ "$(stat -c %s "$sp")" = "$2" ] || return 1
+  ln -f "$sp" "$3" 2>/dev/null || cp -p "$sp" "$3" || return 1
+  return 0
+}
+
+put_in_store() { # $1 sha256, $2 accepted file
+  local sp
+  sp=$(store_path "$1")
+  mkdir -p "$(dirname "$sp")"
+  # Never let a store entry be older than the accepted copy.
+  ln -f "$2" "$sp" 2>/dev/null || cp -p "$2" "$sp"
+}
 
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() {
@@ -87,6 +112,7 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
   log "asset=$id repo=$repo revision=${rev:0:12} -> ${dest#"$CACHE"/}"
 
   n_ok=0
+  n_link=0
   n_get=0
   n_bytes=0
   while IFS=$'\t' read -r path bytes want; do
@@ -103,9 +129,18 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
       continue
     fi
 
+    if [ "$VERIFY" = 0 ] && link_from_store "$want" "$bytes" "$target"; then
+      : >"$target.sha256ok"
+      n_ok=$((n_ok + 1))
+      n_link=$((n_link + 1))
+      log "store hit $path ($bytes bytes, no network)"
+      continue
+    fi
+
     got=$(sha_of "$target" 2>/dev/null || echo "")
     if [ -f "$target" ] && [ "$got" = "$want" ]; then
       : >"$target.sha256ok"
+      put_in_store "$want" "$target"
       n_ok=$((n_ok + 1))
       continue
     fi
@@ -127,6 +162,7 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
       die "size mismatch for $path: want $bytes got $actual_bytes"
     mv "$part" "$target"
     : >"$target.sha256ok"
+    put_in_store "$want" "$target"
     n_get=$((n_get + 1))
     n_bytes=$((n_bytes + bytes))
   done < <(jq -r ".assets[$idx].files[] | [.path, .bytes, .sha256] | @tsv" "$LOCK")
@@ -139,7 +175,7 @@ for idx in $(jq -r '.assets | to_entries[] | .key' "$LOCK"); do
   jq -Sn --arg id "$id" --arg repo "$repo" --arg rev "$rev" --argjson files "$n_total" \
     '{id: $id, repo: $repo, revision: $rev, files: $files}' \
     >"$dest/.asset-applied.$id.json"
-  log "asset=$id verified=$n_ok fetched=$n_get fetched_bytes=$n_bytes"
+  log "asset=$id verified=$n_ok fetched=$n_get linked_from_store=$n_link fetched_bytes=$n_bytes"
 done
 
 # The whole-lock marker is only written when every asset in the lock is present,
