@@ -51,6 +51,16 @@ on:
         required: false
         default: "false"
         type: string
+      confirm_fetch:
+        description: "Type DOWNLOAD-42GB to allow the asset download"
+        required: false
+        default: ""
+        type: string
+      confirm_probe:
+        description: "Type TAKE-GPU to allow taking the card from the served model"
+        required: false
+        default: ""
+        type: string
 
 env:
   ART_ROOT: /srv/containers/runner/training/llm-adapter
@@ -113,12 +123,19 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFIRM_FETCH: ${{ github.event.inputs.confirm_fetch }}
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
           exec > >(tee -a "$CI_LOG") 2>&1
           export ASSET_CACHE
           mkdir -p "$ASSET_CACHE"
+          # A 42 GiB download needs an explicit yes in the dispatch itself: it is the
+          # one action here that costs bandwidth and disk for everybody on the LAN.
+          if [ "${CONFIRM_FETCH:-}" != "DOWNLOAD-42GB" ]; then
+            log "refused: set confirm_fetch=DOWNLOAD-42GB to download $(jq -r '.assets[] | select(.id==\"base_model_bnb4bit\") | .files | map(.bytes) | add' assets.lock.json) bytes"
+            exit 1
+          fi
           log "phase=fetch cache=$ASSET_CACHE"
 
           # Progress is published as the download runs. The report branch is the only
@@ -174,12 +191,17 @@ jobs:
           STAGES: ${{ github.event.inputs.stages }}
           STEPS: ${{ github.event.inputs.steps }}
           PREEMPT: ${{ github.event.inputs.preempt }}
+          CONFIRM_PROBE: ${{ github.event.inputs.confirm_probe }}
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
           exec > >(tee -a "$CI_LOG") 2>&1
           export ASSET_CACHE
 
+          if [ "${CONFIRM_PROBE:-}" != "TAKE-GPU" ]; then
+            log "refused: the probe takes the card from the served model; set confirm_probe=TAKE-GPU"
+            exit 1
+          fi
           run_name="probe-$(date -u +%Y%m%dT%H%M%SZ)"
           run_dir="$ART_ROOT/runs/$run_name"
           mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$run_dir"
