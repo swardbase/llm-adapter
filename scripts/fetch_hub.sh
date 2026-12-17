@@ -36,6 +36,7 @@ IMAGE="${DOWNLOAD_IMAGE:-docker.io/unsloth/unsloth:core-nightly-2026.11.08}"
 HB="${HB_INTERVAL:-30}"
 ONLY=""
 VERIFY=0
+PLAN=0
 
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { printf 'fetch_hub: %s\n' "$*" >&2; exit 1; }
@@ -46,6 +47,7 @@ while [ $# -gt 0 ]; do
     --image) IMAGE="${2:-}"; shift 2 ;;
     --cache) CACHE="${2:-}"; shift 2 ;;
     --verify) VERIFY=1; shift ;;
+    --plan) PLAN=1; shift ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -81,17 +83,34 @@ flock -n 8 || die "a fetch for $repo is already running ($lockfile is held)"
 mapfile -t want < <(jq -r ".assets[$asset_idx].files[] | [.path, .bytes, .sha256] | @tsv" "$LOCK")
 need=0
 present=0
+n_present=0
+n_need=0
+shadowing=0
+shadow_bytes=0
 declare -A missing_paths=()
 for line in "${want[@]}"; do
   IFS=$'\t' read -r path bytes _ <<<"$line"
   case "$path" in
     /* | *..*) die "unsafe path in lock: $path" ;;
   esac
-  if [ -f "$dest/$path" ] && [ "$(stat -c %s "$dest/$path")" = "$bytes" ]; then
+  # A file counts as present only when this repository has hashed it: that is what
+  # .sha256ok means. Size alone does not, and treating it as proof is how a corrupt
+  # file of the right length would be skipped forever - the plan would report
+  # "nothing to do" while the final verification failed on every run.
+  if [ -f "$dest/$path" ] && [ -f "$dest/$path.sha256ok" ] &&
+    [ "$(stat -c %s "$dest/$path")" = "$bytes" ]; then
     present=$((present + bytes))
+    n_present=$((n_present + 1))
   else
+    # An unverified file of the right size is still handed to the hub client: it
+    # re-checks content through Xet, so an unhashed copy is repaired, not trusted.
     need=$((need + bytes))
+    n_need=$((n_need + 1))
     missing_paths["$path"]=1
+    if [ -f "$dest/$path" ]; then
+      shadowing=$((shadowing + 1))
+      shadow_bytes=$((shadow_bytes + bytes))
+    fi
   fi
 done
 free=$(df -B1 --output=avail "$CACHE" | tail -1 | tr -d ' ')
@@ -140,6 +159,33 @@ if [ "$need" -gt 0 ] && [ "$free" -lt $((need * 6 / 5)) ]; then
 fi
 if [ "$need" -eq 0 ]; then
   log "nothing to transfer; verifying in place"
+fi
+
+# Budget. The numbers here are the ones a fetch is approved on, so they are stated
+# as a promise about bytes that will NOT move: verified files are not re-read, not
+# re-hashed and not re-transferred, because they never enter allow_patterns. The
+# rate is the single-stream figure measured from this host (one accepted 1.798 GiB
+# shard against the job window that produced it); the hub client pulls chunks in
+# parallel, so it is an upper bound on the time, not a forecast.
+inflight=$(find "$dest" \( -name '*.incomplete' -o -name '*.part' \) -print0 2>/dev/null |
+  xargs -0 -r stat -c %s 2>/dev/null | awk '{t+=$1} END {print t+0}')
+log "budget: transfer=$(hum "$need") in $n_need file(s), already verified=$(hum "$present") in $n_present file(s) (will not be re-downloaded)"
+if [ "$shadowing" -gt 0 ]; then
+  log "budget: $shadowing file(s) of $(hum "$shadow_bytes") on disk without a hash marker - re-verified by the hub, not assumed good"
+fi
+if [ "$inflight" -gt 0 ]; then
+  log "budget: $(hum "$inflight") already in flight (partial files) - resumed, not restarted"
+fi
+if [ "$need" -gt 0 ]; then
+  # Computed outside the log line: awk's parentheses close a command substitution
+  # early, which is a syntax error that only appears when the line is parsed.
+  rate=${BUDGET_RATE_MB:-11}
+  eta=$(awk -v n="$need" -v r="$rate" 'BEGIN { s = n / (r * 1048576); printf "%dh%02dm", int(s / 3600), int(s / 60) % 60 }')
+  log "budget: estimate at ${rate} MB/s is $eta (single-stream bound; the hub client pulls chunks in parallel and is usually faster)"
+fi
+if [ "$PLAN" = 1 ]; then
+  log "plan only: no transfer performed"
+  exit 0
 fi
 
 # --- the download --------------------------------------------------------
