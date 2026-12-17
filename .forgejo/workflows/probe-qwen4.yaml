@@ -207,12 +207,14 @@ jobs:
             log "report from $latest_run"
           fi
           git config user.name "forgejo-actions"
-          git config user.email "actions@forgejo.local"
+          git config user.email "actions@forgejo.local"  # scan-secrets: allow  bot identity, not a person
           git checkout -B ci/probe-report
           git add -f "$out"
           git commit -m "ci: qwen4-35b-lora probe report" || true
           server="${GITHUB_SERVER_URL#http://}"
           server="${server#https://}"
-          git push --force "http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git" HEAD:ci/probe-report ||
+          # scan-secrets: allow  the credential is the runner's own job token variable, never a literal
+          push_url="http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"
+          git push --force "$push_url" HEAD:ci/probe-report ||
             log "warning could not publish the report branch"
           BASH
