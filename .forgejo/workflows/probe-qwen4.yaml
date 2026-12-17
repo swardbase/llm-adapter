@@ -91,7 +91,10 @@ jobs:
           fi
           # Presence only: a probe needs the hub token for nothing (assets are pinned
           # and cached), but a fetch does, and finding that out at 40 GB is wasteful.
-          log "hf_token=${HF_TOKEN:+set}${HF_TOKEN:-unset}"
+          # Presence only, and deliberately not an expansion of the variable:
+          # `${HF_TOKEN:+set}${HF_TOKEN:-unset}` would print the secret when it is set,
+          # and this step's output is pushed to a branch.
+          if [ -n "${HF_TOKEN:-}" ]; then log "hf_token=set"; else log "hf_token=unset"; fi
           python3 --version 2>/dev/null | sed 's/^/  /' || log "no host python3 (the container brings its own)"
           for id in base_model_bnb4bit tokenizer_files; do
             marker=$(find "$ASSET_CACHE" -name ".asset-applied.$id.json" 2>/dev/null | head -n 1 || true)
