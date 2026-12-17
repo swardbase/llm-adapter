@@ -112,6 +112,7 @@ jobs:
         if: github.event.inputs.action == 'fetch' || github.event.inputs.action == 'probe'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash -euo pipefail <<'BASH'
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -119,6 +120,37 @@ jobs:
           export ASSET_CACHE
           mkdir -p "$ASSET_CACHE"
           log "phase=fetch cache=$ASSET_CACHE"
+
+          # Progress is published as the download runs. The report branch is the only
+          # output channel on this Forgejo, so a step that finishes in one push after
+          # two hours cannot be watched, resumed or trusted from the outside.
+          server="${GITHUB_SERVER_URL#http://}"
+          server="${server#https://}"
+          push_url="http://x-access-token:${GITHUB_TOKEN}@${server}/${GITHUB_REPOSITORY}.git"  # scan-secrets: allow  job token variable, not a secret
+          git config user.name "forgejo-actions"
+          git config user.email "actions@forgejo.local"  # scan-secrets: allow  bot identity, not a person
+          git checkout -q -B ci/probe-report
+          publish() {
+            git add -f ci-action.log >/dev/null 2>&1 || true
+            git commit -q -m "ci: qwen4-35b-lora fetch progress" >/dev/null 2>&1 || true
+            git push -q --force "$push_url" HEAD:ci/probe-report >/dev/null 2>&1 ||
+              log "warning progress push failed"
+          }
+
+          (
+            tick=0
+            while sleep 60; do
+              tick=$((tick + 1))
+              cached=$(du -sb "$ASSET_CACHE" 2>/dev/null | cut -f1 || echo 0)
+              have=$(find "$ASSET_CACHE" -name '*.sha256ok' 2>/dev/null | wc -l)
+              parts=$(find "$ASSET_CACHE" -name '*.part' 2>/dev/null | wc -l)
+              log "fetch-heartbeat cached=$((cached / 1073741824))GiB verified=$have in_flight=$parts"
+              [ $((tick % 10)) -eq 0 ] && publish
+            done
+          ) &
+          hb_pid=$!
+          trap 'kill "$hb_pid" 2>/dev/null || true' EXIT
+
           # Idempotent and verified: every file lands as .part, is accepted only
           # after sha256 and size match assets.lock.json, and a cached file with a
           # matching marker is skipped. Re-running this step is cheap.
@@ -129,8 +161,10 @@ jobs:
           # check long before the 42 GiB weights land.
           scripts/fetch_assets.sh --asset tokenizer_files
           timeout 200m scripts/fetch_assets.sh --asset base_model_bnb4bit
+          kill "$hb_pid" 2>/dev/null || true
+          trap - EXIT
           log "phase=fetch-done"
-          scripts/fetch_assets.sh --list | sed 's/^/  /
+          scripts/fetch_assets.sh --list | sed "s/^/  /"
           BASH
 
       - name: "Probe: staged memory measurement"
