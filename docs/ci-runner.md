@@ -90,8 +90,13 @@ curl -fsS -X POST -H "Authorization: token $FORGEJO_TOKEN" \
   -d '{"ref":"main","inputs":{"action":"status"}}'
 ```
 
-`action=fetch` downloads the pinned 45.4 GB base model into
+`action=fetch` downloads the pinned base model (42.27 GiB) into
 `/srv/containers/runner/assets` (verified, idempotent, needs no GPU and no lock).
+It picks the transport at run time: `scripts/fetch_hub.sh`, the hub client inside
+the download image, when podman and that image are present, because these weights
+are served over Xet; otherwise `scripts/fetch_assets.sh` over curl. Either way the
+lock decides what is acceptable, and the step prints a plan line and a `[hb]`
+heartbeat with a rate and an ETA while it runs.
 `action=probe` refuses to start while more than 1 GiB of VRAM is in use unless
 `preempt=true`: measuring peak VRAM next to a served model produces a number
 that means nothing, and stopping that model may cut off the endpoint answering
@@ -235,13 +240,13 @@ workflow YAML, never in job logs.
 
 `gpu.yml` and `pr.yml` fail loudly if any of these are missing:
 
-| Path                                           | Runs on       | Contract                                                                                                                                                                                                                                                |
-| ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/fetch_assets.sh` + `assets.lock.json` | host          | Downloads each pinned asset into `$GPU_CACHE_DIR`, verifies sha256 from the lock file, exits non-zero on mismatch                                                                                                                                       |
-| `tools/scan_secrets.py`                        | host          | Stdlib only; `--root .` scans the tree, exit code 1 on findings                                                                                                                                                                                         |
-| `qwen4-35b-lora/train/run_probe.sh`            | GPU container | Reads `TRAIN_MAX_SEQ_LENGTH`, writes memory measurements into `$ARTIFACTS_DIR`                                                                                                                                                                          |
-| `qwen4-35b-lora/train/run_train_qwen4.sh`      | GPU container | Writes `manifest.json`, `adapter/` (config + safetensors) into `$ARTIFACTS_DIR`                                                                                                                                                                         |
-| `qwen4-35b-lora/lora-eval/run_lora_eval.sh`    | host          | Starts/stops its own GPU serving containers, drives `glab-eval` `run_eval.py --mode shell` + `score.py` for `EVAL_REPS` repetitions, writes reports and `aggregate.json` into `$ARTIFACTS_DIR`; assumes the gpu.lock is already held by the calling job |
+| Path                                                                     | Runs on       | Contract                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/fetch_assets.sh` or `scripts/fetch_hub.sh` + `assets.lock.json` | host          | Downloads each pinned asset into `$GPU_CACHE_DIR`, verifies sha256 from the lock file, exits non-zero on mismatch                                                                                                                                       |
+| `tools/scan_secrets.py`                                                  | host          | Stdlib only; `--root .` scans the tree, exit code 1 on findings                                                                                                                                                                                         |
+| `qwen4-35b-lora/train/run_probe.sh`                                      | GPU container | Reads `TRAIN_MAX_SEQ_LENGTH`, writes memory measurements into `$ARTIFACTS_DIR`                                                                                                                                                                          |
+| `qwen4-35b-lora/train/run_train_qwen4.sh`                                | GPU container | Writes `manifest.json`, `adapter/` (config + safetensors) into `$ARTIFACTS_DIR`                                                                                                                                                                         |
+| `qwen4-35b-lora/lora-eval/run_lora_eval.sh`                              | host          | Starts/stops its own GPU serving containers, drives `glab-eval` `run_eval.py --mode shell` + `score.py` for `EVAL_REPS` repetitions, writes reports and `aggregate.json` into `$ARTIFACTS_DIR`; assumes the gpu.lock is already held by the calling job |
 
 ## Verifying the setup
 

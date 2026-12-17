@@ -24,20 +24,52 @@ scripts/fetch_assets.sh --list
 
 ## Fetching
 
+Two transports, one contract. Both accept a file only after its sha256 and size
+match `assets.lock.json`, and the lock - not the hub - is the authority: the hub
+verifies its own chunks, the lock is the pin published with this repository.
+
 ```sh
+# Preferred on a host with podman: the hub client inside an image that already
+# carries huggingface_hub, so it speaks Xet and nothing is installed on the host
+scripts/fetch_hub.sh --asset base_model_bnb4bit
+scripts/fetch_hub.sh --asset tokenizer_files --verify   # re-hash, no network
+
+# Where there is no container runtime: plain HTTPS with curl
 scripts/fetch_assets.sh                  # all assets, verified, idempotent
-scripts/fetch_assets.sh --asset base_model_bnb4bit
+scripts/fetch_assets.sh --asset base_model_bnb4bit --jobs 4
 scripts/fetch_assets.sh --verify         # re-hash everything in the cache
-scripts/fetch_assets.sh --asset tokenizer_files   # 4.9 MB: enough for the encoding gate
 ASSET_CACHE=/path scripts/fetch_assets.sh
 ```
 
+`fetch_hub.sh` exists because these weights are served over Xet (`resolve`
+redirects to a `cdn.hf.co/xet-bridge-*` URL carrying an `x-xet-hash`), which curl
+cannot speak at all. It runs `snapshot_download` in
+`docker.io/unsloth/unsloth:core-nightly-2026.11.08` (`/opt/unsloth-venv/bin/python3`),
+restricts the transfer to the exact pinned paths through `allow_patterns`, and
+refuses to start a second fetch for the same repository, because two writers of
+`.incomplete` files corrupt each other.
+
+Both scripts print the same two kinds of line, so one format reads the same across
+repositories: a plan before any transfer, then a heartbeat every 30 s.
+
+```text
+plan: 55 files, 40.21 GiB to download, 2.1 GiB present, 920 GiB free
+[hb] 1.80/42.27 GiB (4.3%) at 11.3 MB/s, ETA 58m12s
+[hb] 1.80/42.27 GiB (4.3%) at 0.0 MB/s, ETA 58m12s, stalled 30s
+```
+
+The plan refuses to start when free space is below 1.2x what the transfer needs.
+The heartbeat sums landed and in-flight bytes, because the client moves a finished
+file out of its `.cache` directory: watching either side alone is not monotonic,
+and a beat built from it would report a stall that is not happening. A window that
+moved nothing is named `stalled`, and its ETA falls back to the average rate
+instead of reading like a stopped transfer.
+
 Cache root: `$ASSET_CACHE`, else `$GPU_CACHE_DIR/assets`, else
-`~/.cache/llm-adapter/assets`. Behaviour: files download to `.part`, are
-accepted only after sha256 and size match the lock, and a cached file with a
-matching marker is skipped without being re-read — so the 45.4 GB base is
-downloaded once and reused by probe, training and evaluation. The script
-refuses any repo that is not in the lock.
+`~/.cache/llm-adapter/assets`. A cached file with a matching marker is skipped
+without being re-read, so the 42.27 GiB base is downloaded once and reused by
+probe, training and evaluation. Both scripts refuse any repo that is not in the
+lock.
 
 The bytes themselves are stored once. `$CACHE/_by-sha256/xx/<sha256>` is the
 canonical copy and each asset directory holds a hardlink to it, so the same
@@ -48,22 +80,29 @@ and a cross-device failure falls back to a copy rather than to a download. This
 exists because the cache was originally keyed by `repo/revision` alone, which made
 choosing between two byte-identical mirrors cost a 42 GiB re-download.
 
-Transfers resume. A file downloads to `<target>.part`; if that partial already
-exists it is continued with `curl -C -`, and a partial longer than the pinned size
-is restarted because it cannot be a prefix. Partials are deleted only when sha256
-rejects them, so an interrupted job costs a re-run, not a re-download - which is
-what makes a step timeout recoverable rather than fatal. `--speed-limit 10240
---speed-time 60` aborts a stalled stream instead of letting it hold a job for
-hours, and `--jobs N` downloads N files at once (the base asset is 33 shards of
-about 1.8 GiB). `HF_ENDPOINT` points at a mirror; `FETCH_STORE=0` disables the
-content-addressed store.
+A store object is shared, so its name is the only claim on its content, and the
+hash is recomputed from the object before it is handed out. An object whose bytes
+disagree with its name is removed and re-fetched, and the line reads
+`store object corrupted`. The same sharing sets a rule for anyone working in the
+cache by hand: **never edit a cached file in place**, because a write through a
+hardlink changes the shared object as well. Remove the file and re-run the fetch.
 
-Throughput is a property of the host's uplink, not of this script, and it has not
-been measured on ai-host: measured from a container on that LAN, one stream pulled
-about 1.15 MiB/s, which would put 42 GiB near 10 hours and is why the fetch is
-parallel, resumable, and bounded by recoverable timeouts.
+Transfers resume. `fetch_assets.sh` writes `<target>.part` and continues it with
+`curl -C -`; a partial longer than the pinned size is restarted because it cannot
+be a prefix. Partials are deleted only when sha256 rejects them, so an interrupted
+job costs a re-run rather than a re-download, which is what makes a step timeout
+recoverable instead of fatal. `--speed-limit 10240 --speed-time 60` aborts a
+stalled stream instead of letting it hold a job for hours, and `--jobs N`
+downloads N files at once. `HF_ENDPOINT` points at a mirror; `FETCH_STORE=0`
+disables the content-addressed store.
 
-`ASSET_LOCK=<file>` points the script at a different lock, which is how the cache
+Measured throughput belongs to the host, not to the script. One accepted 1.798 GiB
+shard, against the window of the job that fetched it, puts a single curl stream on
+the GPU host at roughly 10-12 MB/s, so the full 42.27 GiB is about an hour - which
+is why the fetch step budgets seven. A 1.15 MiB/s figure seen from a container on
+that LAN is a different network path and must not be used to size the transfer.
+
+`ASSET_LOCK=<file>` points a script at a different lock, which is how the cache
 logic is tested without touching the pinned one.
 
 Both assets share one cache directory. Each writes `.asset-applied.<id>.json`

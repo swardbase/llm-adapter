@@ -210,7 +210,9 @@ jobs:
               tick=$((tick + 1))
               cached=$(du -sb "$ASSET_CACHE" 2>/dev/null | cut -f1 || echo 0)
               have=$(find "$ASSET_CACHE" -name '*.sha256ok' 2>/dev/null | wc -l)
-              parts=$(find "$ASSET_CACHE" -name '*.part' 2>/dev/null | wc -l)
+              # Both transports, two names for the same thing: curl writes .part,
+              # the hub client writes .incomplete under .cache.
+              parts=$(find "$ASSET_CACHE" \( -name '*.part' -o -name '*.incomplete' \) 2>/dev/null | wc -l)
               log "fetch-heartbeat cached=$((cached / 1073741824))GiB verified=$have in_flight=$parts"
               [ $((tick % 10)) -eq 0 ] && publish
             done
@@ -226,12 +228,30 @@ jobs:
           # cache carrying both per-asset markers, so fetching one is not enough.
           # The tokenizer comes first: it is 4.9 MB and it unblocks a tokenizer-only
           # check long before the 42 GiB weights land.
-          scripts/fetch_assets.sh --asset tokenizer_files
-          # Four streams: the asset is 33 shards of about 1.8 GiB, which is the shape
-          # that parallelises, and a single stream made the whole fetch a function of
-          # per-connection throughput. If this step still times out, re-dispatch -
-          # verified files are skipped and partials continue where they stopped.
-          timeout 420m scripts/fetch_assets.sh --asset base_model_bnb4bit --jobs 4
+          # Transport choice. The hub client runs inside the download image, whose
+          # venv carries huggingface_hub, so it speaks the Xet protocol these weights
+          # are actually served over and resumes with .incomplete files; curl cannot
+          # speak Xet at all. Where podman or the image is missing the curl client
+          # still works, slower. Both verify every pinned file against
+          # assets.lock.json, which stays the authority: the hub checks chunks, the
+          # lock is the contract published with this repository.
+          if command -v podman >/dev/null 2>&1 && podman image exists "$DOWNLOAD_IMAGE" 2>/dev/null; then
+            FETCH="scripts/fetch_hub.sh"
+            log "transport=hub image=$DOWNLOAD_IMAGE"
+          else
+            FETCH="scripts/fetch_assets.sh"
+            log "transport=curl (podman or the download image is absent)"
+          fi
+          $FETCH --asset tokenizer_files
+          # 33 shards of about 1.8 GiB is the shape that parallelises, which is why
+          # the curl path runs four streams and the hub client uses its own worker
+          # pool. If this step still times out, re-dispatch: verified files are
+          # skipped and partial transfers continue where they stopped.
+          if [ "$FETCH" = "scripts/fetch_hub.sh" ]; then
+            timeout 420m $FETCH --asset base_model_bnb4bit
+          else
+            timeout 420m $FETCH --asset base_model_bnb4bit --jobs 4
+          fi
           kill "$hb_pid" 2>/dev/null || true
           trap - EXIT
           log "phase=fetch-done"

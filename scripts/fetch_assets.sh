@@ -44,11 +44,24 @@ LIST=0
 # copy rather than to a download.
 store_path() { printf '%s/_by-sha256/%s/%s' "$CACHE" "${1:0:2}" "$1"; }
 
+# A store object is trusted only because its name is its sha256, so the name has to
+# be proved again before the object is handed out. Hardlinks make this matter: the
+# object is shared by every asset directory that reused it, so one corrupted entry
+# would serve bad bytes to all of them while carrying the pinned hash in its name.
+# The check reads local bytes, and a cold cache has no hits to pay for.
 link_from_store() { # $1 sha256, $2 expected bytes, $3 target path
-  local sp
+  local sp got
   sp=$(store_path "$1")
   [ -f "$sp" ] || return 1
   [ "$(stat -c %s "$sp")" = "$2" ] || return 1
+  if [ "${STORE_VERIFY:-1}" = 1 ]; then
+    got=$(sha_of "$sp")
+    if [ "$got" != "$1" ]; then
+      log "store object corrupted: ${1:0:12}... holds ${got:0:12}... - removed, re-fetching"
+      rm -f "$sp"
+      return 1
+    fi
+  fi
   ln -f "$sp" "$3" 2>/dev/null || cp -p "$sp" "$3" || return 1
   return 0
 }
