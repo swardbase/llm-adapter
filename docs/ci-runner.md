@@ -109,6 +109,17 @@ Per-stage results land in `/srv/containers/runner/training/llm-adapter/runs/<pro
 `nvidia-smi-samples.csv`) and a trimmed copy is force-pushed to the report branch
 `ci/probe-report`, so the numbers are reviewable without shell access.
 
+`action=train` runs the full adapter training with the same card discipline
+(`confirm_train=TAKE-GPU`, `preempt=true`, exclusive `gpu.lock`): `train_qwen4.py
+--mode train` for `train_steps` optimizer steps (default 141 = one epoch of the
+564-row shell mix) at `max_seq_length` (default 8192; the probe must have proved
+that length fits, and the trainer refuses any run whose rows exceed it). Results
+land in `runs/<train-stamp>/` (`run_manifest_train.json` with the `memory` and
+`train` blocks, `adapter/` whose per-file hashes the manifest records, `train.log`,
+`nvidia-smi-samples.csv`); the trimmed copy goes to the report branch like the
+probe's. Adapter weights stay on the host - publishing them is a separate
+decision.
+
 ## GPU exclusivity
 
 - Every GPU job takes an exclusive `flock` on `/srv/containers/runner/gpu.lock`

@@ -5,14 +5,18 @@
 # model serving is owned by ai/llm-server. The GitHub workflows in this
 # repository are CPU-only gates. See docs/ci-runner.md.
 #
-# Three actions:
+# Actions:
 #   status  GPU/disk state, cached assets, previous run manifests. Read-only.
-#   fetch   download and verify the pinned 45.4 GB base model into the host
-#           asset cache. No GPU, no lock: it is pure I/O and can run while a
-#           model is being served.
+#   budget  what a fetch would transfer, printed from the lock. Read-only.
+#   fetch   download and verify the pinned base model into the host asset cache.
+#           No GPU, no lock: pure I/O, safe while a model is being served.
+#   check   CPU gates on the pinned cache (tokenizer parity, task validation).
+#           No GPU, no lock.
 #   probe   load the model, attach attention-only LoRA, run a few steps at each
 #           staged sequence length and record peak VRAM, peak host RSS and
 #           seconds per step. Takes gpu.lock for the whole run.
+#   train   full adapter training on the GPU. Same card discipline as the probe:
+#           confirm_train=TAKE-GPU, gpu.lock, refusal while VRAM is in use.
 #
 # Reading the output: this Forgejo (15.0.11) exposes no Actions jobs/logs API,
 # so the run publishes its own output, the way ai/llm-server does - the log is
@@ -32,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status | budget | fetch | check | probe"
+        description: "status | budget | fetch | check | probe | train"
         required: true
         default: "status"
         type: string
@@ -63,6 +67,21 @@ on:
         type: string
       confirm_probe:
         description: "Type TAKE-GPU to allow taking the card from the served model"
+        required: false
+        default: ""
+        type: string
+      max_seq_length:
+        description: "Training sequence length; the probe proves which length fits"
+        required: false
+        default: "8192"
+        type: string
+      train_steps:
+        description: "Optimizer steps for training; 141 is one epoch of 564 rows"
+        required: false
+        default: "141"
+        type: string
+      confirm_train:
+        description: "Type TAKE-GPU to allow the training run to take the card"
         required: false
         default: ""
         type: string
@@ -334,7 +353,7 @@ jobs:
           else
             log "warning parity file missing at $parity"
           fi
-          ls -1 "$run_dir" | sed "s/^/  /"
+          find "$run_dir" -mindepth 1 -maxdepth 1 -printf '  %f\n' 2>/dev/null || true
           log "phase=done run=$run_name"
           BASH
 
@@ -432,6 +451,103 @@ jobs:
           log "phase=done run=$run_name"
           BASH
 
+      - name: "Train: full adapter training on the GPU (takes gpu.lock)"
+        if: github.event.inputs.action == 'train'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MAX_SEQ_LEN: ${{ github.event.inputs.max_seq_length }}
+          TRAIN_STEPS_INPUT: ${{ github.event.inputs.train_steps }}
+          PREEMPT: ${{ github.event.inputs.preempt }}
+          CONFIRM_TRAIN: ${{ github.event.inputs.confirm_train }}
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          exec > >(tee -a "$CI_LOG") 2>&1
+          export ASSET_CACHE
+
+          # The same approval phrase the probe asks for: training holds the card
+          # for the whole run, so it needs the same deliberate yes.
+          if [ "${CONFIRM_TRAIN:-}" != "TAKE-GPU" ]; then
+            log "refused: training takes the card from the served model; set confirm_train=TAKE-GPU"
+            exit 1
+          fi
+          run_name="train-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$run_dir"
+          log "phase=train-preflight run=$run_name seq_len=$MAX_SEQ_LEN steps=$TRAIN_STEPS_INPUT"
+
+          # Card discipline identical to the probe: a run that shares the card
+          # corrupts the served model's latency and measures nothing.
+          used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -n 1)
+          log "gpu memory used=${used}MiB"
+          if [ "${used:-0}" -gt 1024 ] && [ "${PREEMPT:-false}" != "true" ]; then
+            log "error the GPU is busy (${used}MiB). Stop the served model, then re-dispatch with preempt=true"
+            exit 1
+          fi
+
+          exec 9>>"$GPU_LOCK"
+          flock -n 9 || { log "error gpu.lock is held by another job"; exit 1; }
+          log "gpu lock acquired"
+
+          (
+            while true; do
+              log "workflow-heartbeat run=$run_name"
+              sleep 60
+            done
+          ) &
+          hb_pid=$!
+
+          samples="$run_dir/nvidia-smi-samples.csv"
+          (
+            while :; do
+              nvidia-smi --query-gpu=timestamp,memory.used,memory.total --format=csv,noheader >>"$samples" || true
+              sleep 15
+            done
+          ) &
+          sampler_pid=$!
+
+          trap 'kill "$hb_pid" "$sampler_pid" 2>/dev/null || true; exec 9>&- || true' EXIT
+
+          # TRAIN_LOCAL_ASSETS=1 keeps the run on the pinned cache: a missing
+          # asset fails fast instead of fetching mid-run. The base model must
+          # already be fetched and verified by an earlier action=fetch.
+          timeout 300m podman run --rm --pull=never \
+            --device nvidia.com/gpu=all \
+            -v "$GITHUB_WORKSPACE:/workspace/src:rw" \
+            -v "$ART_ROOT:/workspace/artifacts:rw" \
+            -v "$ART_ROOT/hf:/workspace/.cache/huggingface:rw" \
+            -v "$ART_ROOT/pip-cache:/workspace/.cache/pip:rw" \
+            -v "$ASSET_CACHE:$ASSET_CACHE:ro" \
+            -e HF_HOME=/workspace/.cache/huggingface \
+            -e PIP_CACHE_DIR=/workspace/.cache/pip \
+            -e HF_TOKEN="${HF_TOKEN:-}" \
+            -e PYTHONUNBUFFERED=1 \
+            -e ASSET_CACHE="$ASSET_CACHE" \
+            -e TRAIN_LOCAL_ASSETS=1 \
+            -e TRAIN_MODE=train \
+            -e TRAIN_MAX_SEQ_LENGTH="$MAX_SEQ_LEN" \
+            -e TRAIN_STEPS="$TRAIN_STEPS_INPUT" \
+            -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
+            -w /workspace/src \
+            "$TRAIN_IMAGE" \
+            bash -c '
+              set -euo pipefail
+              bash qwen4-35b-lora/train/install_deps.sh
+              python qwen4-35b-lora/train/train_qwen4.py --mode train
+            ' 2>&1 | tee "$run_dir/train.log" | tee -a "$CI_LOG"
+
+          kill "$hb_pid" "$sampler_pid" 2>/dev/null || true
+          trap - EXIT
+          exec 9>&- || true
+
+          log "phase=verify"
+          test -f "$run_dir/run_manifest_train.json" || { log "error run_manifest_train.json missing"; exit 1; }
+          jq -c '{status, max_seq_length, memory, train}' "$run_dir/run_manifest_train.json" || true
+          find "$run_dir/adapter" -mindepth 1 -maxdepth 1 -type f -printf '  adapter: %f\n' 2>/dev/null || true
+          nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader || true
+          log "phase=done run=$run_name"
+          BASH
+
       - name: "Publish report branch: log, diagnostics, host facts, artifacts"
         if: always()
         env:
@@ -489,15 +605,15 @@ jobs:
             echo "}"
           } > "$out/status.json"
 
-          latest_run=$(find "$ART_ROOT/runs" -maxdepth 1 -type d -name 'probe-*' -printf '%T@ %p\n' 2>/dev/null |
+          latest_run=$(find "$ART_ROOT/runs" -maxdepth 1 -type d \( -name 'probe-*' -o -name 'train-*' \) -printf '%T@ %p\n' 2>/dev/null |
             sort -nr | head -n 1 | cut -d' ' -f2- || true)
           if [ -n "${latest_run:-}" ]; then
             log "artifacts from $latest_run"
             echo "$latest_run" > "$out/latest-run.txt"
-            for f in probe_summary.txt probe.log nvidia-smi-samples.csv env.txt; do
+            for f in probe_summary.txt probe.log train.log nvidia-smi-samples.csv env.txt; do
               [ -f "$latest_run/$f" ] && cp "$latest_run/$f" "$out/" || true
             done
-            for m in "$latest_run"/run_manifest_probe_*.json; do
+            for m in "$latest_run"/run_manifest_*.json; do
               [ -f "$m" ] && cp "$m" "$out/" || true
             done
             jq -c '{status, max_seq_length, memory} | select(.memory != null)' \
