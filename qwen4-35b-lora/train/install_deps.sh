@@ -41,8 +41,10 @@ case "$PROFILE" in
       "xgrammar==${XGRAMMAR_VERSION}"
     ;;
   cpu)
-    log "profile=cpu pip-install transformers tiktoken blobfile xgrammar"
-    "$PYTHON" -m pip install --upgrade \
+    log "profile=cpu pip-install transformers tiktoken blobfile"
+    # The training image's Python is externally managed (PEP 668); the gpu branch
+    # already passes this flag and the container is disposable, so cpu matches.
+    "$PYTHON" -m pip install --break-system-packages --upgrade \
       "transformers==${TRANSFORMERS_VERSION}" \
       "tiktoken==${TIKTOKEN_VERSION}" \
       "blobfile==${BLOBFILE_VERSION}"
