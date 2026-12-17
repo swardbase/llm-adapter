@@ -24,95 +24,61 @@ scripts/fetch_assets.sh --list
 
 ## Fetching
 
-Two transports, one contract. Both accept a file only after its sha256 and size
-match `assets.lock.json`, and the lock - not the hub - is the authority: the hub
-verifies its own chunks, the lock is the pin published with this repository.
+One path: `scripts/fetch_assets.sh` reads the pins out of `assets.lock.json` and
+drives `scripts/lib/hf_gguf.sh` - the downloader this organization already runs,
+vendored verbatim from `ai/llm-server` (commit `eac5be1276d1c5c1f77616e079d80e25c7b5348a`)
+and not edited here. It runs `huggingface_hub.snapshot_download` inside
+`docker.io/unsloth/unsloth:core-nightly-2026.11.08`, so the transfer speaks Xet and
+resumes through the client's `.incomplete` files without installing anything on the
+host.
 
 ```sh
-# Preferred on a host with podman: the hub client inside an image that already
-# carries huggingface_hub, so it speaks Xet and nothing is installed on the host
-scripts/fetch_hub.sh --asset base_model_bnb4bit
-scripts/fetch_hub.sh --asset tokenizer_files --verify   # re-hash, no network
-
-# Where there is no container runtime: plain HTTPS with curl
-scripts/fetch_assets.sh                  # all assets, verified, idempotent
-scripts/fetch_assets.sh --asset base_model_bnb4bit --jobs 4
-scripts/fetch_assets.sh --verify         # re-hash everything in the cache
+scripts/fetch_assets.sh --list                    # what the lock pins
+scripts/fetch_assets.sh --asset tokenizer_files   # 4.7 MiB: enough for the encoding gate
+scripts/fetch_assets.sh --asset base_model_bnb4bit --plan   # budget, no connection to the hub
+scripts/fetch_assets.sh --verify                  # re-hash everything in the cache
 ASSET_CACHE=/path scripts/fetch_assets.sh
 ```
 
-`fetch_hub.sh` exists because these weights are served over Xet (`resolve`
-redirects to a `cdn.hf.co/xet-bridge-*` URL carrying an `x-xet-hash`), which curl
-cannot speak at all. It runs `snapshot_download` in
-`docker.io/unsloth/unsloth:core-nightly-2026.11.08` (`/opt/unsloth-venv/bin/python3`),
-restricts the transfer to the exact pinned paths through `allow_patterns`, and
-refuses to start a second fetch for the same repository, because two writers of
-`.incomplete` files corrupt each other.
+What the wrapper adds to the hub client is small and deliberate: the plan line and
+the `[hb] done/target GiB (%) at MB/s, ETA` beat come from the vendored file,
+together with the refusal to start when free space is below 1.2x the need and the
+one-downloader-per-repository guard (two writers of `.incomplete` corrupt each
+other). The wrapper contributes two things only: a volume gate, and the acceptance
+test.
 
-Both scripts print the same two kinds of line, so one format reads the same across
-repositories: a plan before any transfer, then a heartbeat every 30 s.
+**Volume gate.** A transfer above `MAX_AUTO_FETCH_GIB` (default 1) is refused unless
+`FETCH_CONFIRM` equals `DOWNLOAD-42GB`, the phrase an operator types into the
+dispatch. It lives in the tool rather than in a workflow so that a wrong invocation -
+a missing `--asset`, a typo in the cache path - cannot move tens of gigabytes nobody
+approved.
 
-```text
-plan: 55 files, 40.21 GiB to download, 2.1 GiB present, 920 GiB free
-[hb] 1.80/42.27 GiB (4.3%) at 11.3 MB/s, ETA 58m12s
-[hb] 1.80/42.27 GiB (4.3%) at 0.0 MB/s, ETA 58m12s, stalled 30s
-```
-
-The plan refuses to start when free space is below 1.2x what the transfer needs.
-The heartbeat sums landed and in-flight bytes, because the client moves a finished
-file out of its `.cache` directory: watching either side alone is not monotonic,
-and a beat built from it would report a stall that is not happening. A window that
-moved nothing is named `stalled`, and its ETA falls back to the average rate
-instead of reading like a stopped transfer.
+**Acceptance test.** After the transfer every pinned file is hashed with `sha256sum`
+and compared with the lock. The hub verifies its own chunks; this verifies the pin,
+which is the contract published with this repository. A file whose size matches a pin
+is skipped as present - the same rule the vendored downloader uses - and correctness
+is decided by that hash pass, not by a marker file.
 
 Cache root: `$ASSET_CACHE`, else `$GPU_CACHE_DIR/assets`, else
-`~/.cache/llm-adapter/assets`. A cached file with a matching marker is skipped
-without being re-read, so the 42.27 GiB base is downloaded once and reused by
-probe, training and evaluation. Both scripts refuse any repo that is not in the
-lock.
+`~/.cache/llm-adapter/assets`. Each asset writes `.asset-applied.<id>.json` inside its
+revision directory, and the trainer refuses to load from disk without its own marker,
+so a tokenizer-only cache can never pass for a complete base model.
 
-The bytes themselves are stored once. `$CACHE/_by-sha256/xx/<sha256>` is the
-canonical copy and each asset directory holds a hardlink to it, so the same
-weights reached through two mirrors or two revisions occupy the disk once and cost
-no network the second time; a log line reads `store hit <path> (N bytes, no
-network)`. Hardlinks need one filesystem, which the store is on by construction,
-and a cross-device failure falls back to a copy rather than to a download. This
-exists because the cache was originally keyed by `repo/revision` alone, which made
-choosing between two byte-identical mirrors cost a 42 GiB re-download.
-
-A store object is shared, so its name is the only claim on its content, and the
-hash is recomputed from the object before it is handed out. An object whose bytes
-disagree with its name is removed and re-fetched, and the line reads
-`store object corrupted`. The same sharing sets a rule for anyone working in the
-cache by hand: **never edit a cached file in place**, because a write through a
-hardlink changes the shared object as well. Remove the file and re-run the fetch.
-
-Transfers resume. `fetch_assets.sh` writes `<target>.part` and continues it with
-`curl -C -`; a partial longer than the pinned size is restarted because it cannot
-be a prefix. Partials are deleted only when sha256 rejects them, so an interrupted
-job costs a re-run rather than a re-download, which is what makes a step timeout
-recoverable instead of fatal. `--speed-limit 10240 --speed-time 60` aborts a
-stalled stream instead of letting it hold a job for hours, and `--jobs N`
-downloads N files at once. `HF_ENDPOINT` points at a mirror; `FETCH_STORE=0`
-disables the content-addressed store.
+Reuse of identical bytes across revisions comes from the vendored downloader's
+hardlink path, which keys off `lfs.sha256` from the hub's own metadata. Its shard
+pattern matches `*-00001-of-00033.gguf`, so for `model-0000X-of-00033.safetensors`
+it is inert: an identical shard across two revisions is downloaded again rather than
+linked. That is accepted deliberately, because editing vendored code to gain it is
+the more expensive choice.
 
 Measured throughput belongs to the host, not to the script. One accepted 1.798 GiB
-shard, against the window of the job that fetched it, puts a single curl stream on
-the GPU host at roughly 10-12 MB/s, so the full 42.27 GiB is about an hour - which
-is why the fetch step budgets seven. A 1.15 MiB/s figure seen from a container on
-that LAN is a different network path and must not be used to size the transfer.
+shard, against the window of the job that fetched it, puts a single stream on the GPU
+host at roughly 10-12 MB/s, so the full 42.27 GiB is about an hour - which is why the
+fetch step budgets seven. A 1.15 MiB/s figure seen from a container on that LAN is a
+different network path and must not be used to size the transfer.
 
-`ASSET_LOCK=<file>` points a script at a different lock, which is how the cache
-logic is tested without touching the pinned one.
-
-Both assets share one cache directory. Each writes `.asset-applied.<id>.json`
-inside its revision directory, and the whole-lock marker `lock.applied.json` is
-written only when **every** asset in the lock is complete, so a tokenizer-only
-fetch can never be mistaken for a full base model. The trainer insists on its own
-asset marker before it loads from disk.
-
-`TRAIN_LOCAL_ASSETS=1` makes the trainer refuse to reach the network, so a long
-run cannot start against a half-populated cache.
+`ASSET_LOCK=<file>` points the script at a different lock, which is how the logic is
+tested without touching the pinned one.
 
 ## Mirrors of the same build
 
@@ -144,11 +110,9 @@ are upstream's measurements, quoted with that source, and never as ours.
 
 `README-tokenizer.md`, which the [encoding gate](encoding-gate.md) relies on, is
 byte-identical in both repositories, so the switch does not touch the tokenizer
-contract. Because the cache is content-addressed, a revision change transfers only
-what is genuinely absent: bytes already in `_by-sha256` are re-linked under the new
-revision directory. Bytes that were fetched before the store existed are not there,
-which is why the first fetch under the new pin pays for the 1.8 GiB shard that an
-earlier run left outside the store.
+contract. A revision change does cost a transfer: bytes cached under the old revision
+are not linked into the new one, so the first fetch under a new pin pays for whatever
+it already has - currently one 1.798 GiB shard, about three minutes.
 
 ## Re-pinning the base model
 

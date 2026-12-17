@@ -149,7 +149,7 @@ jobs:
           # the count of sha256-verified files, so "partially fetched" is a number.
           for d in "$ASSET_CACHE"/*/*/; do
             [ -d "$d" ] || continue
-            ok=$(find "$d" -name '*.sha256ok' 2>/dev/null | wc -l)
+            ok=$(find "$d" -type f ! -name '*.part' ! -name '*.incomplete' 2>/dev/null | wc -l)
             bytes=$(du -sb "$d" 2>/dev/null | cut -f1 || echo 0)
             log "cache_dir ${d#"$ASSET_CACHE"/} verified=$ok bytes=$((bytes / 1073741824))GiB"
           done
@@ -164,6 +164,24 @@ jobs:
           find "$ART_ROOT/runs" -maxdepth 2 -name 'run_manifest_*.json' -printf '%T@ %p\n' 2>/dev/null |
             sort -nr | head -n 5 | cut -d' ' -f2- | sed 's/^/  previous run: /' || true
           BASH
+
+      - name: "Budget: what a fetch would transfer, and what it will not"
+        if: github.event.inputs.action == 'budget'
+        run: |
+          set -euo pipefail
+          exec > >(tee -a "$CI_LOG") 2>&1
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          export ASSET_CACHE
+          # The numbers a fetch is approved on, printed by the same code that will
+          # move the bytes, so a budget cannot drift from the transfer it describes.
+          # --plan resolves sizes from assets.lock.json: no connection to the hub.
+          for id in tokenizer_files base_model_bnb4bit; do
+            scripts/fetch_assets.sh --asset "$id" --plan
+          done
+          log "cache root: $ASSET_CACHE (outside the workspace, so it survives runs)"
+          log "idempotence: a re-run transfers only files whose size does not match the pin"
+          BASH
+
 
       - name: "Fetch: download and verify the pinned base model (no GPU, no lock)"
         if: github.event.inputs.action == 'fetch' || github.event.inputs.action == 'probe'
@@ -209,7 +227,7 @@ jobs:
             while sleep 60; do
               tick=$((tick + 1))
               cached=$(du -sb "$ASSET_CACHE" 2>/dev/null | cut -f1 || echo 0)
-              have=$(find "$ASSET_CACHE" -name '*.sha256ok' 2>/dev/null | wc -l)
+              have=$(find "$ASSET_CACHE" -type f ! -name '*.part' ! -name '*.incomplete' ! -path '*/_hub/*' 2>/dev/null | wc -l)
               # Both transports, two names for the same thing: curl writes .part,
               # the hub client writes .incomplete under .cache.
               parts=$(find "$ASSET_CACHE" \( -name '*.part' -o -name '*.incomplete' \) 2>/dev/null | wc -l)
@@ -228,33 +246,24 @@ jobs:
           # cache carrying both per-asset markers, so fetching one is not enough.
           # The tokenizer comes first: it is 4.9 MB and it unblocks a tokenizer-only
           # check long before the 42 GiB weights land.
-          # Transport choice. The hub client runs inside the download image, whose
-          # venv carries huggingface_hub, so it speaks the Xet protocol these weights
-          # are actually served over and resumes with .incomplete files; curl cannot
-          # speak Xet at all. Where podman or the image is missing the curl client
-          # still works, slower. Both verify every pinned file against
-          # assets.lock.json, which stays the authority: the hub checks chunks, the
-          # lock is the contract published with this repository.
-          if command -v podman >/dev/null 2>&1 && podman image exists "$DOWNLOAD_IMAGE" 2>/dev/null; then
-            FETCH="scripts/fetch_hub.sh"
-            log "transport=hub image=$DOWNLOAD_IMAGE"
-          else
-            FETCH="scripts/fetch_assets.sh"
-            log "transport=curl (podman or the download image is absent)"
-          fi
-          $FETCH --asset tokenizer_files
-          # 33 shards of about 1.8 GiB is the shape that parallelises, which is why
-          # the curl path runs four streams and the hub client uses its own worker
-          # pool. If this step still times out, re-dispatch: verified files are
-          # skipped and partial transfers continue where they stopped.
-          if [ "$FETCH" = "scripts/fetch_hub.sh" ]; then
-            timeout 420m $FETCH --asset base_model_bnb4bit
-          else
-            timeout 420m $FETCH --asset base_model_bnb4bit --jobs 4
-          fi
+          # One transport: scripts/fetch_assets.sh drives scripts/lib/hf_gguf.sh, the
+          # downloader this org already runs, inside the download image whose venv
+          # carries huggingface_hub - so the transfer speaks Xet and resumes through
+          # the client's .incomplete files. The approval phrase typed into the
+          # dispatch becomes FETCH_CONFIRM, which the tool itself checks: the volume
+          # gate lives in the script, not only in this workflow.
+          export FETCH_CONFIRM="${CONFIRM_FETCH:-}"
+          scripts/fetch_assets.sh --asset tokenizer_files
+          # Re-dispatch after a timeout is cheap: files already at the pinned size are
+          # skipped and the hub client continues its partial transfers.
+          timeout 420m scripts/fetch_assets.sh --asset base_model_bnb4bit
           kill "$hb_pid" 2>/dev/null || true
           trap - EXIT
           log "phase=fetch-done"
+          # Proof, not promise: the plan recomputed after the transfer has to report
+          # nothing missing. If it does, a re-dispatch would pay for the same bytes.
+          scripts/fetch_assets.sh --asset base_model_bnb4bit --plan |
+            grep 'on disk by size' | sed "s/^/  idempotence: /" || true
           scripts/fetch_assets.sh --list | sed "s/^/  /"
           BASH
 

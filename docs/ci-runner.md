@@ -92,11 +92,11 @@ curl -fsS -X POST -H "Authorization: token $FORGEJO_TOKEN" \
 
 `action=fetch` downloads the pinned base model (42.27 GiB) into
 `/srv/containers/runner/assets` (verified, idempotent, needs no GPU and no lock).
-It picks the transport at run time: `scripts/fetch_hub.sh`, the hub client inside
-the download image, when podman and that image are present, because these weights
-are served over Xet; otherwise `scripts/fetch_assets.sh` over curl. Either way the
-lock decides what is acceptable, and the step prints a plan line and a `[hb]`
-heartbeat with a rate and an ETA while it runs.
+It needs podman and `docker.io/unsloth/unsloth:core-nightly-2026.11.08`, because the
+download runs inside that image (its venv carries `huggingface_hub`, so the transfer
+speaks Xet). The lock decides what is acceptable, the step prints a plan line and a
+`[hb]` heartbeat with a rate and an ETA, and `FETCH_CONFIRM` from the dispatch input
+has to satisfy the volume gate inside `scripts/fetch_assets.sh` before a byte moves.
 `action=probe` refuses to start while more than 1 GiB of VRAM is in use unless
 `preempt=true`: measuring peak VRAM next to a served model produces a number
 that means nothing, and stopping that model may cut off the endpoint answering
