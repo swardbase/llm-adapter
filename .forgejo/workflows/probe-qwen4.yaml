@@ -122,8 +122,15 @@ jobs:
           # Idempotent and verified: every file lands as .part, is accepted only
           # after sha256 and size match assets.lock.json, and a cached file with a
           # matching marker is skipped. Re-running this step is cheap.
+          #
+          # Both assets go into the same cache dir, and the trainer accepts only a
+          # cache carrying both per-asset markers, so fetching one is not enough.
+          # The tokenizer comes first: it is 4.9 MB and it unblocks a tokenizer-only
+          # check long before the 42 GiB weights land.
+          scripts/fetch_assets.sh --asset tokenizer_files
           timeout 200m scripts/fetch_assets.sh --asset base_model_bnb4bit
           log "phase=fetch-done"
+          scripts/fetch_assets.sh --list | sed 's/^/  /
           BASH
 
       - name: "Probe: staged memory measurement"
