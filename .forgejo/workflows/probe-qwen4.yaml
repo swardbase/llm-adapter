@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status | budget | fetch | probe"
+        description: "status | budget | fetch | check | probe"
         required: true
         default: "status"
         type: string
@@ -173,6 +173,7 @@ jobs:
       - name: "Budget: what a fetch would transfer, and what it will not"
         if: github.event.inputs.action == 'budget'
         run: |
+          bash -euo pipefail <<'BASH'
           set -euo pipefail
           exec > >(tee -a "$CI_LOG") 2>&1
           log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -273,6 +274,68 @@ jobs:
           scripts/fetch_assets.sh --asset base_model_bnb4bit --plan |
             grep 'on disk by size' | sed "s/^/  idempotence: /" || true
           scripts/fetch_assets.sh --list | sed "s/^/  /"
+          BASH
+
+      - name: "Check: CPU gates on the pinned cache (no GPU, no lock)"
+        if: github.event.inputs.action == 'check'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          bash -euo pipefail <<'BASH'
+          log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          exec > >(tee -a "$CI_LOG") 2>&1
+          export ASSET_CACHE
+
+          # The gates that can invalidate every downstream number, run where they are
+          # cheap: no GPU, no lock, no bandwidth beyond the CPU dependency profile.
+          # The token ids an adapter trains on must equal the ids the server produces,
+          # and the task suite must still validate against its snapshots.
+          repo=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .repo' assets.lock.json)
+          rev=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .revision' assets.lock.json)
+          tokdir="$ASSET_CACHE/$repo/$rev"
+          log "phase=check tokenizer_dir=$tokdir"
+          [ -f "$tokdir/.asset-applied.tokenizer_files.json" ] || {
+            log "error the tokenizer asset is not cached under the current pin"
+            log "  dispatch action=fetch asset=tokenizer_files first"
+            exit 1
+          }
+          run_name="check-$(date -u +%Y%m%dT%H%M%SZ)"
+          run_dir="$ART_ROOT/runs/$run_name"
+          mkdir -p "$ART_ROOT/hf" "$ART_ROOT/pip-cache" "$run_dir"
+          timeout 60m podman run --rm --pull=never \
+            -v "$GITHUB_WORKSPACE:/workspace/src:rw" \
+            -v "$ART_ROOT:/workspace/artifacts:rw" \
+            -v "$ART_ROOT/hf:/workspace/.cache/huggingface:rw" \
+            -v "$ART_ROOT/pip-cache:/workspace/.cache/pip:rw" \
+            -v "$ASSET_CACHE:$ASSET_CACHE:ro" \
+            -e HF_HOME=/workspace/.cache/huggingface \
+            -e PIP_CACHE_DIR=/workspace/.cache/pip \
+            -e DEPS_PROFILE=cpu \
+            -e PYTHONUNBUFFERED=1 \
+            -e TRAIN_TOKENIZER_DIR="$tokdir" \
+            -e ARTIFACTS_DIR="/workspace/artifacts/runs/$run_name" \
+            -w /workspace/src/qwen4-35b-lora \
+            "$TRAIN_IMAGE" \
+            bash -c '
+              set -euo pipefail
+              bash train/install_deps.sh
+              python train/tokenizer_parity.py --out "$ARTIFACTS_DIR/tokenizer-parity.json"
+              cd glab-eval && python validate_tasks.py
+              cp "$ARTIFACTS_DIR/tokenizer-parity.json" /workspace/artifacts/runs/$run_name/ 2>/dev/null || true
+            ' 2>&1 | tee "$run_dir/check.log" | tee -a "$CI_LOG"
+
+          log "phase=verify"
+          test -s "$run_dir/check.log" || { log "error check.log missing"; exit 1; }
+          # The parity file lands next to the log; report what it actually decided.
+          parity="$run_dir/tokenizer-parity.json"
+          if [ -s "$parity" ]; then
+            jq -c '{suites: (.suites | to_entries | map({(.key): {checked: .value.checked, exact: .value.exact, max_abs_delta: .value.max_abs_delta}}) | add)}' \
+              "$parity" || true
+          else
+            log "warning parity file missing at $parity"
+          fi
+          ls -1 "$run_dir" | sed "s/^/  /"
+          log "phase=done run=$run_name"
           BASH
 
       - name: "Probe: staged memory measurement"
