@@ -557,9 +557,27 @@ def main() -> int:
         import torch
 
         torch.cuda.reset_peak_memory_stats()
-        model, tokenizer = build_model()
+        model, _fast_tokenizer = build_model()
         log("model loaded")
         manifest["trainable"] = attach_lora(model)
+
+        # The tokenizer FastLanguageModel returns renders through the repo's
+        # compat Jinja template (tokenizer-compat/), which rejects the frozen
+        # contract's string tool arguments with "Unexpected argument types.
+        # Expected dict." and, per docs/encoding-gate.md, does not reproduce
+        # Qwen4 token ids anyway. Encode through the remote-code tokenizer the
+        # check gate validates instead, so training rows match the served ones.
+        from transformers import AutoTokenizer
+
+        ensure_tokenizer_importable()
+        tokenizer_source, tokenizer_revision = resolve_tokenizer_path()
+        tokenizer = AutoTokenizer.from_pretrained(
+            tokenizer_source,
+            trust_remote_code=True,
+            token=HF_TOKEN,
+            **({"revision": tokenizer_revision} if tokenizer_revision else {}),
+        )
+        log("tokenizer loaded through the check-gate path")
 
         progress["phase"] = "encode"
         encoded = []

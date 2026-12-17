@@ -41,6 +41,11 @@ the tokenizer itself:
    would silently cut the assistant target.
 
 `--mode check` runs all three without loading the model: 564 rows in ~4 s.
+`--mode probe` and `--mode train` load that same tokenizer explicitly after the
+model. The tokenizer `FastLanguageModel.from_pretrained` returns is never used
+for rows: it renders through `tokenizer-compat/`, which rejects the contract's
+string tool arguments, so encoding through it fails instead of training on the
+wrong ids.
 
 ## Tokenizer/serving parity
 
