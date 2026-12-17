@@ -340,7 +340,6 @@ jobs:
               bash train/install_deps.sh
               python train/tokenizer_parity.py --out "$ARTIFACTS_DIR/tokenizer-parity.json"
               cd glab-eval && python validate_tasks.py
-              cp "$ARTIFACTS_DIR/tokenizer-parity.json" /workspace/artifacts/runs/$run_name/ 2>/dev/null || true
             ' 2>&1 | tee "$run_dir/check.log" | tee -a "$CI_LOG"
 
           log "phase=verify"
