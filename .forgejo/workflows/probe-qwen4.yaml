@@ -132,10 +132,13 @@ jobs:
           mkdir -p "$ASSET_CACHE"
           # A 42 GiB download needs an explicit yes in the dispatch itself: it is the
           # one action here that costs bandwidth and disk for everybody on the LAN.
+          pinned_bytes=$(jq -r '[.assets[] | .files[] | .bytes] | add' assets.lock.json)
           if [ "${CONFIRM_FETCH:-}" != "DOWNLOAD-42GB" ]; then
-            log "refused: set confirm_fetch=DOWNLOAD-42GB to download $(jq -r '.assets[] | select(.id==\"base_model_bnb4bit\") | .files | map(.bytes) | add' assets.lock.json) bytes"
+            log "refused: the fetch downloads $pinned_bytes bytes pinned in assets.lock.json"
+            log "  re-dispatch with confirm_fetch=DOWNLOAD-42GB to approve it"
             exit 1
           fi
+          log "approved: fetching $pinned_bytes bytes"
           log "phase=fetch cache=$ASSET_CACHE"
 
           # Progress is published as the download runs. The report branch is the only
