@@ -119,6 +119,10 @@ beat() { # $1 now-bytes, $2 prev-bytes, $3 waited, $4 stall
       win = (now - prev) / hb
       avg = (t > 0) ? done / t : 0
       rate = (win > 0) ? win : avg
+      # A window can be negative when the client moves a finished file out of its
+      # cache: bytes did not flow backwards, they changed category. Report it as no
+      # movement (the stall flag already carries it) rather than as a negative rate.
+      if (win < 0) win = 0
       s = gibf(shown) "/" gibf(need) " GiB (" sprintf("%.1f", shown * 100 / need) "%)"
       if (stall > 0) s = s ", stalled " stall "s"
       s = s sprintf(" at %.1f MB/s", win / 1048576)
