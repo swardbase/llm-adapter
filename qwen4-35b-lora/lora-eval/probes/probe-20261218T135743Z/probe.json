@@ -1,0 +1,1118 @@
+{
+  "created_at": "2026-12-18T13:57:43.110929+00:00",
+  "kind": "holdout-generalization",
+  "endpoint": "http://127.0.0.1:8000/v1",
+  "model_id": "qwen4-35b-a3b-ud-q4-k-xl-lora",
+  "contract": {
+    "system_prompt_sha256": "e9040b0f3026e9ddf9b84fbbb02a46146472a244b349bc3789ee173c5d3f4015",
+    "tool_sha256": "1176a77e3e9dee0306e9c3444e0ddff020d760c7313c19093a520bf274aef906"
+  },
+  "generation": {
+    "temperature": 0,
+    "reasoning_effort": "low",
+    "max_tokens": 512,
+    "seed": null
+  },
+  "pass_criteria": "valid shell tool call and normalized command match",
+  "holdout_files": {
+    "url-en": {
+      "path": "train/data/url/shell/en/heldout.en.jsonl",
+      "sha256": "759f8d5ee3259efc280b35356cdd1a4e6861914d86bbf5dc9f3d5acf7096ae9f",
+      "rows": 38
+    },
+    "ext-en": {
+      "path": "train/data/ext/shell/en/heldout.en.jsonl",
+      "sha256": "ace832c7188325d56e01c47dd3bb917b58c81ebea4197d0efd85614f4e2e5a63",
+      "rows": 9
+    },
+    "url-ru": {
+      "path": "train/data/url/shell/ru/heldout.ru.jsonl",
+      "sha256": "20e12771e62e3ea1fd7ce02c11103e70da4af0128e6eeac5c30110820a2ca5a3",
+      "rows": 38
+    },
+    "ext-ru": {
+      "path": "train/data/ext/shell/ru/heldout.ru.jsonl",
+      "sha256": "cf2ed4fbeb9bb1b161d555253b277b5afebf8c7f82bdd6c9026babada7d1de45",
+      "rows": 9
+    }
+  },
+  "summary": {
+    "by_suite": {
+      "ext-en": {
+        "tasks": 9,
+        "pass": 5,
+        "pass_rate": 0.5556,
+        "infra_errors": 0
+      },
+      "url-en": {
+        "tasks": 38,
+        "pass": 36,
+        "pass_rate": 0.9474,
+        "infra_errors": 0
+      },
+      "ext-ru": {
+        "tasks": 9,
+        "pass": 6,
+        "pass_rate": 0.6667,
+        "infra_errors": 0
+      },
+      "url-ru": {
+        "tasks": 38,
+        "pass": 37,
+        "pass_rate": 0.9737,
+        "infra_errors": 0
+      }
+    },
+    "by_language": {
+      "en": {
+        "tasks": 47,
+        "pass": 41,
+        "pass_rate": 0.8723
+      },
+      "ru": {
+        "tasks": 47,
+        "pass": 43,
+        "pass_rate": 0.9149
+      }
+    },
+    "non_pass_reasons": {
+      "command_mismatch": 10
+    }
+  },
+  "tasks": [
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-issue-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-issue-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-issue-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-issue-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-work-items-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-work-items-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-work-items-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-work-items-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-platform-mercado-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-platform-mercado-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-platform-mercado-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-platform-mercado-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-api-rest",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-api-rest",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "url",
+      "task_id": "shell-url-acme-tasks-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-ci-trace-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-ci-trace-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-ci-trace-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-release-view-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-release-view-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-release-view-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-tags-api-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-tags-api-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "en",
+      "family": "ext",
+      "task_id": "ext-tags-api-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-issue-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-issue-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-issue-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-issue-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-work-items-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-work-items-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-work-items-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-work-items-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-platform-mercado-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-platform-mercado-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-platform-mercado-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-platform-mercado-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-api-rest",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-7-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-api-rest",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-glab-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-work-item",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-task-glab",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-read-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-what-bare",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "url",
+      "task_id": "shell-url-ru-acme-tasks-issues-117-holdout-read",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-ci-trace-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-ci-trace-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-ci-trace-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-release-view-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-release-view-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-release-view-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-tags-api-p1",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": true,
+      "pass": true,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-tags-api-p2",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    },
+    {
+      "lang": "ru",
+      "family": "ext",
+      "task_id": "ext-ru-tags-api-p3",
+      "status": "ok",
+      "tool_ok": true,
+      "command_match": false,
+      "pass": false,
+      "parse_error": null,
+      "error": null
+    }
+  ]
+}

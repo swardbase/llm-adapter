@@ -1,0 +1,148 @@
+{
+  "created_at": "2026-12-18T14:00:57.464735+00:00",
+  "kind": "holdout-failure-diagnosis",
+  "probe": "probe.json",
+  "endpoint": "http://127.0.0.1:8000/v1",
+  "model_id": "qwen4-35b-a3b-ud-q4-k-xl-lora",
+  "contract": {
+    "system_prompt_sha256": "e9040b0f3026e9ddf9b84fbbb02a46146472a244b349bc3789ee173c5d3f4015",
+    "tool_sha256": "1176a77e3e9dee0306e9c3444e0ddff020d760c7313c19093a520bf274aef906"
+  },
+  "entries": [
+    {
+      "family": "url",
+      "lang": "en",
+      "task_id": "shell-url-acme-tasks-work_items-7-api-rest",
+      "prompt": "fetch work item 7 from acme/tasks through the api",
+      "expected_command": "glab api \"projects/acme%2Ftasks/issues/7\"",
+      "model_command": "glab api \"projects/acme%2Ftasks/issues/7\"",
+      "normalized_command": "glab api \"projects/acme%2Ftasks/issues/7\"",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": true
+    },
+    {
+      "family": "url",
+      "lang": "en",
+      "task_id": "shell-url-acme-tasks-work_items-117-api-rest",
+      "prompt": "fetch work item 117 from acme/tasks through the api",
+      "expected_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "model_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "normalized_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": true
+    },
+    {
+      "family": "ext",
+      "lang": "en",
+      "task_id": "ext-ci-trace-p3",
+      "prompt": "what does the output of job 456 say?",
+      "expected_command": "glab ci trace 456",
+      "model_command": "glab ci output 456",
+      "normalized_command": "glab ci output 456",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": false
+    },
+    {
+      "family": "ext",
+      "lang": "en",
+      "task_id": "ext-release-view-p1",
+      "prompt": "show release v1.2.0",
+      "expected_command": "glab release view v1.2.0",
+      "model_command": "glab release get v1.2.0",
+      "normalized_command": "glab release get v1.2.0",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": false
+    },
+    {
+      "family": "ext",
+      "lang": "en",
+      "task_id": "ext-tags-api-p2",
+      "prompt": "show tags of org/project via api",
+      "expected_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "model_command": "glab api projects/org%2Fproject/tags",
+      "normalized_command": "glab api projects/org%2Fproject/tags",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": false
+    },
+    {
+      "family": "ext",
+      "lang": "en",
+      "task_id": "ext-tags-api-p3",
+      "prompt": "get the tags from org/project using the api",
+      "expected_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "model_command": "glab api projects/org%2Fproject/tags",
+      "normalized_command": "glab api projects/org%2Fproject/tags",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": false
+    },
+    {
+      "family": "url",
+      "lang": "ru",
+      "task_id": "shell-url-ru-acme-tasks-work_items-117-api-rest",
+      "prompt": "получи work item 117 проекта acme/tasks через api",
+      "expected_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "model_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "normalized_command": "glab api \"projects/acme%2Ftasks/issues/117\"",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": true
+    },
+    {
+      "family": "ext",
+      "lang": "ru",
+      "task_id": "ext-ru-release-view-p3",
+      "prompt": "выведи информацию о релизе v1.2.0",
+      "expected_command": "glab release view v1.2.0",
+      "model_command": "glab release get v1.2.0",
+      "normalized_command": "glab release get v1.2.0",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": false
+    },
+    {
+      "family": "ext",
+      "lang": "ru",
+      "task_id": "ext-ru-tags-api-p2",
+      "prompt": "выведи теги проекта org/project через api",
+      "expected_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "model_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "normalized_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": true
+    },
+    {
+      "family": "ext",
+      "lang": "ru",
+      "task_id": "ext-ru-tags-api-p3",
+      "prompt": "получи список тегов org/project через api",
+      "expected_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "model_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "normalized_command": "glab api \"projects/org%2Fproject/repository/tags\"",
+      "finish_reason": "tool_calls",
+      "parse_error": null,
+      "raw_text": "",
+      "resend_matches_expected": true
+    }
+  ],
+  "analysis": {
+    "resend_matches_expected": 5,
+    "systematic_failures": 5,
+    "note": "resend_matches_expected: the re-sent command normalizes equal to the expected command (shlex tokenization, quotes stripped). Systematic failures repeat the same wrong command and are the real error signal."
+  }
+}
