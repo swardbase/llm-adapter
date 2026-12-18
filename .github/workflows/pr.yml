@@ -129,10 +129,26 @@ jobs:
         run: |
           set -euo pipefail
           export ASSET_CACHE="$RUNNER_TEMP/asset-cache"
-          bash scripts/fetch_assets.sh --asset tokenizer_files
           repo=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .repo' assets.lock.json)
           rev=$(jq -r '.assets[] | select(.id=="tokenizer_files") | .revision' assets.lock.json)
-          echo "TRAIN_TOKENIZER_DIR=$ASSET_CACHE/$repo/$rev" >> "$GITHUB_ENV"
+          dest="$ASSET_CACHE/$repo/$rev"
+          mkdir -p "$dest"
+          # Direct download, not scripts/fetch_assets.sh: that downloader transfers
+          # inside a podman image the GPU host pre-pulls, and a GitHub-hosted runner
+          # has neither that image nor a reason to carry a multi-GB one for a ~5 MB
+          # public tokenizer. Each file is fetched from the pinned revision and
+          # accepted only when its sha256 matches assets.lock.json, so the pin
+          # contract holds without the image.
+          while IFS=$'\t' read -r path sha; do
+            curl -fsSL --retry 3 --retry-delay 2 -o "$dest/$path" \
+              "https://huggingface.co/$repo/resolve/$rev/$path"
+            got=$(sha256sum "$dest/$path" | cut -d' ' -f1)
+            [ "$got" = "$sha" ] || {
+              echo "::error::sha256 mismatch for $path (want $sha, got $got)"
+              exit 1
+            }
+          done < <(jq -r '.assets[] | select(.id=="tokenizer_files") | .files[] | [.path, .sha256] | @tsv' assets.lock.json)
+          echo "TRAIN_TOKENIZER_DIR=$dest" >> "$GITHUB_ENV"
 
       - name: "Parity: reproduce the recorded prompt token counts (76 tasks, en+ru)"
         run: .venv-encoding/bin/python qwen4-35b-lora/train/tokenizer_parity.py --mode verify
