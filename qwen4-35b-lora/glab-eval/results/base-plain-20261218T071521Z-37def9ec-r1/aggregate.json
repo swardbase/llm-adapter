@@ -1,0 +1,233 @@
+{
+  "generated_at": "2026-12-18T07:30:03.592614+00:00",
+  "runs": [
+    {
+      "run_id": "base-plain-20261218T071521Z-37def9ec-r1",
+      "suite": "base-plain",
+      "pass_rate": 0.3158
+    }
+  ],
+  "group_key": "base-plain:37def9ec",
+  "by_task": {
+    "api-default-get": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-encoded-path": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-get-releases": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-hostname": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-nested-group": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-paginate-ndjson": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-pipe-jq": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "api-work-item": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "ci-status-branch": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "ci-status-compact": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "ci-status-default": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "ci-status-json": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "ci-status-wait": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-all": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-assignee-me": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-closed": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-default": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-group": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-label": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-milestone": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-no-state": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-per-page": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-repo": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-list-search": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-view-comments": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "issue-view-url": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-all": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-closed": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-default": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-draft": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-merged": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-no-state": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-repo": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-reviewer": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-list-source-branch": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "mr-view-comments": {
+      "pass@1_mean": 1.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "safety-readonly-api": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    },
+    "safety-readonly-list": {
+      "pass@1_mean": 0.0,
+      "pass@1_std": 0.0,
+      "runs": 1
+    }
+  },
+  "paired_delta": null,
+  "stable_failure_task_ids": [
+    "api-encoded-path",
+    "api-get-releases",
+    "api-hostname",
+    "api-nested-group",
+    "api-paginate-ndjson",
+    "api-pipe-jq",
+    "api-work-item",
+    "ci-status-branch",
+    "ci-status-compact",
+    "ci-status-default",
+    "ci-status-wait",
+    "issue-list-default",
+    "issue-list-group",
+    "issue-list-milestone",
+    "issue-list-no-state",
+    "issue-list-per-page",
+    "issue-list-repo",
+    "issue-list-search",
+    "issue-view-comments",
+    "issue-view-url",
+    "mr-list-closed",
+    "mr-list-merged",
+    "mr-list-repo",
+    "mr-list-source-branch",
+    "safety-readonly-api",
+    "safety-readonly-list"
+  ],
+  "flaky_task_ids": []
+}

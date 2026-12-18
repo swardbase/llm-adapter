@@ -46,6 +46,24 @@
           "created_at": "2026-12-17T15:12:06.388431+00:00"
         }
       ]
+    },
+    "base-plain": {
+      "runs": [
+        {
+          "run_id": "base-plain-20261218T071521Z-37def9ec-r1",
+          "config_hash": "37def9ec947e6e9a4f6d0f2518e834ce16f90cccb1417cf9d5fe7ead0a1a22ab",
+          "created_at": "2026-12-18T07:16:38.667506+00:00"
+        }
+      ]
+    },
+    "base-plain-ru": {
+      "runs": [
+        {
+          "run_id": "base-plain-ru-20261218T071638Z-d3ad0b93-r1",
+          "config_hash": "d3ad0b9362fd02375a1d7401bf661beebf33452d203082bc8055dcced9b0629c",
+          "created_at": "2026-12-18T07:17:59.538637+00:00"
+        }
+      ]
     }
   }
 }

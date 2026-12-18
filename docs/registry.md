@@ -55,22 +55,22 @@ dataset:
 contract:
   system_prompt_and_tool_sha256: in train/data/tasks/shell/*/dataset_manifest.json
 harness:
-  config_hash_en: "89b84f51"
-  config_hash_ru: "d030853e"
+  config_hash_en: "37def9ec"
+  config_hash_ru: "d3ad0b93"
 encoding:                       # pinned tokenizer vs serving counts, 2026-12-17
   reference: train/tokenizer-parity.json
   tasks_compared: 76
   exact_matches: 76
   max_abs_delta: 0
 eval:
-  control:                        # unadapted, suite base-local, 2026-12-17, 684 responses
-    en: {pass_rate: 0.0000, valid_shell_call: 0.9211, command_match: 0.0000}
-    ru: {pass_rate: 0.0000, valid_shell_call: 0.8158, command_match: 0.0000}
+  control:                        # unadapted, suite base-plain/base-plain-ru, 2026-12-18, 228 responses
+    en: {pass_rate: 0.3158, valid_shell_call: 1.0, command_match: 0.3158}
+    ru: {pass_rate: 0.1579, valid_shell_call: 1.0, command_match: 0.1579}
     served_build: Qwen4-35B-A3B GGUF IQ3_XXS (not the training build - see model-eval/README.md)
-  adapter: null                   # no adapter trained yet
+  adapter: null                   # trained 2026-12-17, evaluation pending (LoRA serving path unconfirmed)
 memory:
   probe: null                     # run train/run_probe.sh on the GPU host
 date: null
-scope: read-only GitLab CLI commands through the OpenCode shell tool
+scope: read-only GitLab CLI commands through the frozen minimal shell contract (neutral system prompt + single shell tool)
 rollback: serve the base model without the LoRA module
 ```

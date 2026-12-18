@@ -1,10 +1,11 @@
-# Frozen evaluation config for the production OpenCode `shell` contract.
+# Evaluation config for the plain-model `shell` contract.
 #
-# One tool (`shell`), the frozen OpenCode system prompt, and the 38 frozen
-# tasks. The system prompt and tool schema are NOT declared here: shell mode
-# loads them verbatim from train/data/contracts/opencode/ (override with the
-# `shell_mode` section below), so training and scoring use the same bytes the
-# serving endpoint sends.
+# The model is tested as a model, not as an agent: a minimal neutral system
+# prompt (train/data/contracts/plain/system-prompt.txt), the `shell` tool, and
+# the 38 frozen tasks. Only the glab task responses are scored; the model's
+# reaction to the system prompt is never measured. This replaces the earlier
+# OpenCode-harness contract, whose embedded AGENTS.md and token blocks induced
+# environment-reconnaissance responses that were then scored as command failures.
 #
 # The endpoint is connection info only. Override it without editing this file:
 #   GLAB_EVAL_ENDPOINT  base_url
@@ -34,7 +35,7 @@ runtime:
   mode: "shell"
 
 shell_mode:
-  system_prompt: "../train/data/contracts/opencode/system-prompt.txt"
+  system_prompt: "../train/data/contracts/plain/system-prompt.txt"
   tool: "../train/data/contracts/opencode/shell-tool.json"
 
 versions:

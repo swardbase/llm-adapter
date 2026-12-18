@@ -13,26 +13,31 @@ tool contract** on GitLab CLI work: one read-only `shell` call with a
 | Contract      | OpenCode `shell` tool + system prompt, pinned bytes (`train/data/contracts/opencode/`) |
 | Training data | 564 rows, EN/ru, three generated families (`train/data/README.md`)                     |
 | Eval          | frozen 38-task suite, EN + RU, 3 reps each (`glab-eval/`)                              |
-| Status        | scaffold: baseline + tokenizer parity measured; probe and training pending             |
+| Status        | baseline + tokenizer parity + probe + training measured; adapter evaluation pending    |
 
 ## Baseline (unadapted, measured in this repository)
 
-Suite `base-local`, harness `config_hash` `89b84f51` (EN) / `d030853e` (RU),
-2026-12-17, 684 responses (3 reps x 3 repeats x 38 tasks x 2 languages),
-`temperature=0`, `mode=shell`:
+Suite `base-plain` / `base-plain-ru`, harness `config_hash` `37def9ec` (EN) / `d3ad0b93` (RU),
+2026-12-18, 228 responses (3 repeats x 38 tasks x 2 languages), `temperature=0`,
+`mode=shell`, neutral contract prompt (`train/data/contracts/plain/`):
 
 | Language | Pass rate | Valid `shell` call | Command match |
 | -------- | --------: | -----------------: | ------------: |
-| en       |    0.0000 |             0.9211 |        0.0000 |
-| ru       |    0.0000 |             0.8158 |        0.0000 |
+| en       |    0.3158 |             1.0000 |        0.3158 |
+| ru       |    0.1579 |             1.0000 |        0.1579 |
 
-What that means: the model emits a well-formed `shell` call almost always, but
-not the requested command — it explores the environment instead. The gap this
-adapter targets is contract adherence, not tool-call syntax.
+What that means: under the neutral contract the model emits a well-formed `shell`
+call in every response and renders the requested command on 31.58% (EN) / 15.79%
+(RU) of responses, consistently across repetitions. The residual failures are
+command-selection errors (invalid flags, wrong repo target, wrong command), not
+reactions to the prompt. This replaces an earlier baseline that scored the model's
+reaction to a bloated OpenCode-harness prompt and reported Pass@1 0.00.
 
-Measured prompt size of the frozen contract: **5584–5605 tokens** (mean 5591.6),
-so `max_seq_length` has to leave room above it. Reproducible: identical rates in
-all three reps at `temperature=0`.
+The adapter was trained on the OpenCode contract prompt, **5584–5605 tokens**
+(mean 5591.6), so `max_seq_length` has to leave room above it; the neutral
+evaluation contract above is far smaller. Whether the adapter transfers to it is
+the pending transfer test. Rates are reproducible: identical across all three
+repetitions at `temperature=0`.
 
 **Tokenizer/serving parity: 76/76 tasks exact, max |Δ| = 0.** The pinned tokenizer
 computes the same prompt token count the serving endpoint reported for every
@@ -78,9 +83,10 @@ benchmark but the probe's own; the run manifest carries the measurements.
 
 - No adapter weights published yet — this directory describes the pipeline and
   its control measurement.
-- The `tasks/shell` mix encodes an older failure split; the Qwen4 baseline makes
-  all 38 tasks stable failures, so paraphrase coverage should grow from 3 to 6
-  per task (`train/data/README.md`).
+- The `tasks/shell` mix encodes an older failure split (22 tasks x 6 paraphrases,
+  16 tasks x 3); the neutral-contract baseline now passes 12 (EN) / 6 (RU) tasks,
+  so the split and the 3-to-6 paraphrase coverage warrant review
+  (`train/data/README.md`).
 - Expert-stack LoRA (`TRAIN_EXPERT_LORA=1`) is implemented but unprobed; treat
   it as an ablation, not the default.
 - Serving handoff (GGUF export in `convert/`) is untested for Qwen4.
