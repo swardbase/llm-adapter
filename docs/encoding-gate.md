@@ -1,15 +1,15 @@
 # The encoding gate
 
-The riskiest step in moving this pipeline from Qwen3.8-27B to Qwen4-35B-A3B is
-the tokenizer. This document records why, how the repository detects a mismatch,
-and the measurements the gate is checked against.
+The riskiest step in training and serving `Qwen4-35B-A3B` is the tokenizer.
+This document records why, how the repository detects a mismatch, and the
+measurements the gate is checked against.
 
 ## The problem
 
-The 27B pipeline pre-rendered each training row into one text string with a
-frozen Jinja chat template and asserted byte equality between the stored string
-and `tokenizer.apply_chat_template(...)`. That worked because that model's
-tokenization is a plain BPE driven by that template.
+A byte-equality parity check — pre-render each training row into one text string
+with a frozen Jinja chat template and assert the stored string equals
+`tokenizer.apply_chat_template(...)` — only works when the model's tokenization is
+a plain BPE driven by that template.
 
 Qwen4 is not. Its tokenizer is a tiktoken-based **Chat Encoding**
 (`tokenization_qwen4.py` + `encoding_qwen4.py` + `tiktoken.model`, loaded with
