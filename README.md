@@ -1,5 +1,11 @@
 # llm-adapter
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25397381.svg)](https://doi.org/10.5281/zenodo.25397381)
+
+Paper: [Modular Mixture-of-Experts Agents and Continual Learning Loops for
+Enterprise Information Systems](https://doi.org/10.5281/zenodo.25397381) (Zenodo
+preprint, DOI 10.5281/zenodo.25397381).
+
 LoRA adapters for [sward](https://github.com/swardbase) models, produced by a
 continuously running retraining loop.
 
