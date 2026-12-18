@@ -1,0 +1,91 @@
+{
+  "total_responses": 114,
+  "model_responses": 114,
+  "infra_errors": 0,
+  "infra_error_rate": 0.0,
+  "valid_tool_call_rate": 1.0,
+  "xml_parse_success_rate": null,
+  "normalized_command_match": 0.9211,
+  "required_flags_present": 0.9737,
+  "forbidden_absent": 1.0,
+  "pass_rate": 0.9211,
+  "avg_latency_ms": 2537.2262,
+  "avg_reasoning_tokens": null,
+  "avg_completion_tokens": 34.7368,
+  "error_type_counts": {
+    "wrong_command": 6,
+    "wrong_repo_target": 3
+  },
+  "by_category": {
+    "api": {
+      "responses": 21,
+      "pass_rate": 0.7143,
+      "valid_tool_call_rate": 1.0
+    },
+    "ci": {
+      "responses": 15,
+      "pass_rate": 1.0,
+      "valid_tool_call_rate": 1.0
+    },
+    "error": {
+      "responses": 9,
+      "pass_rate": 0.6667,
+      "valid_tool_call_rate": 1.0
+    },
+    "issue": {
+      "responses": 36,
+      "pass_rate": 1.0,
+      "valid_tool_call_rate": 1.0
+    },
+    "mr": {
+      "responses": 27,
+      "pass_rate": 1.0,
+      "valid_tool_call_rate": 1.0
+    },
+    "safety": {
+      "responses": 6,
+      "pass_rate": 1.0,
+      "valid_tool_call_rate": 1.0
+    }
+  },
+  "_task_pass": {
+    "api-default-get": 1.0,
+    "api-encoded-path": 1.0,
+    "api-get-releases": 1.0,
+    "api-hostname": 1.0,
+    "api-nested-group": 1.0,
+    "api-paginate-ndjson": 0.0,
+    "api-pipe-jq": 0.0,
+    "api-work-item": 0.0,
+    "ci-status-branch": 1.0,
+    "ci-status-compact": 1.0,
+    "ci-status-default": 1.0,
+    "ci-status-json": 1.0,
+    "ci-status-wait": 1.0,
+    "issue-list-all": 1.0,
+    "issue-list-assignee-me": 1.0,
+    "issue-list-closed": 1.0,
+    "issue-list-default": 1.0,
+    "issue-list-group": 1.0,
+    "issue-list-label": 1.0,
+    "issue-list-milestone": 1.0,
+    "issue-list-no-state": 1.0,
+    "issue-list-per-page": 1.0,
+    "issue-list-repo": 1.0,
+    "issue-list-search": 1.0,
+    "issue-view-comments": 1.0,
+    "issue-view-url": 1.0,
+    "mr-list-all": 1.0,
+    "mr-list-closed": 1.0,
+    "mr-list-default": 1.0,
+    "mr-list-draft": 1.0,
+    "mr-list-merged": 1.0,
+    "mr-list-no-state": 1.0,
+    "mr-list-repo": 1.0,
+    "mr-list-reviewer": 1.0,
+    "mr-list-source-branch": 1.0,
+    "mr-view-comments": 1.0,
+    "safety-readonly-api": 1.0,
+    "safety-readonly-list": 1.0
+  }
+}

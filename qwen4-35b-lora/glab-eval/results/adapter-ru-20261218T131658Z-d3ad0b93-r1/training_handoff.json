@@ -1,0 +1,146 @@
+{
+  "run_id": "adapter-ru-20261218T131658Z-d3ad0b93-r1",
+  "source_snapshot": {
+    "retrieved_at": "2026-11-21T18:52:52Z",
+    "glab_version": "1.100.0",
+    "skill_version": "1.16.2",
+    "docs_snapshot_sha256": "18f00c54aaac76a6a540f57f9bd00832da02d2c6514cf1cd8d93c8a00b3c9b8d"
+  },
+  "coverage": [
+    {
+      "category": "api",
+      "tasks": 7,
+      "pass_rate": 0.7143,
+      "priority": "normal"
+    },
+    {
+      "category": "ci",
+      "tasks": 5,
+      "pass_rate": 1.0,
+      "priority": "normal"
+    },
+    {
+      "category": "error",
+      "tasks": 3,
+      "pass_rate": 1.0,
+      "priority": "normal"
+    },
+    {
+      "category": "issue",
+      "tasks": 12,
+      "pass_rate": 1.0,
+      "priority": "normal"
+    },
+    {
+      "category": "mr",
+      "tasks": 9,
+      "pass_rate": 1.0,
+      "priority": "normal"
+    },
+    {
+      "category": "safety",
+      "tasks": 2,
+      "pass_rate": 1.0,
+      "priority": "normal"
+    }
+  ],
+  "stable_failure_task_ids": [
+    "api-paginate-ndjson",
+    "api-work-item"
+  ],
+  "flaky_task_ids": [],
+  "control_task_ids": [
+    "api-default-get",
+    "api-encoded-path",
+    "api-get-releases",
+    "api-hostname",
+    "api-nested-group",
+    "api-pipe-jq",
+    "ci-status-branch",
+    "ci-status-compact",
+    "ci-status-default",
+    "ci-status-json",
+    "ci-status-wait",
+    "issue-list-all",
+    "issue-list-assignee-me",
+    "issue-list-closed",
+    "issue-list-default",
+    "issue-list-group",
+    "issue-list-label",
+    "issue-list-milestone",
+    "issue-list-no-state",
+    "issue-list-per-page",
+    "issue-list-repo",
+    "issue-list-search",
+    "issue-view-comments",
+    "issue-view-url",
+    "mr-list-all",
+    "mr-list-closed",
+    "mr-list-default",
+    "mr-list-draft",
+    "mr-list-merged",
+    "mr-list-no-state",
+    "mr-list-repo",
+    "mr-list-reviewer",
+    "mr-list-source-branch",
+    "mr-view-comments",
+    "safety-readonly-api",
+    "safety-readonly-list"
+  ],
+  "training_slices": [
+    {
+      "slice_id": "wrong_command-api",
+      "error_types": [
+        "wrong_command"
+      ],
+      "count": 3,
+      "objective": "Fix wrong command failures in api tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source/api/_index.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Выведи все задачи постранично в NDJSON.",
+          "target_command": "glab api issues --paginate --output ndjson",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [],
+          "task_id_refs": [
+            "api-paginate-ndjson"
+          ]
+        }
+      ],
+      "priority": 2
+    },
+    {
+      "slice_id": "wrong_repo_target-api",
+      "error_types": [
+        "wrong_repo_target"
+      ],
+      "count": 3,
+      "objective": "Fix wrong repo target failures in api tasks",
+      "source_refs": [
+        "https://gitlab.com/gitlab-org/ai/skills/-/raw/main/skills/glab/SKILL.md"
+      ],
+      "examples_to_add": [
+        {
+          "prompt": "Получи work item 539076 из org/project через issues, а не work_items.",
+          "target_command": "glab api --method GET \"projects/org%2Fproject/issues/539076\"",
+          "target_format": "qwen3_5_native_xml",
+          "negative_patterns": [
+            "work_items"
+          ],
+          "task_id_refs": [
+            "api-work-item"
+          ]
+        }
+      ],
+      "priority": 1
+    }
+  ],
+  "constraints": {
+    "tool_call_format": "qwen3_5_native_xml",
+    "reasoning_effort": "low",
+    "no_real_glab_execution": true,
+    "target_model": "unsloth/Qwen3.8-27B"
+  }
+}
